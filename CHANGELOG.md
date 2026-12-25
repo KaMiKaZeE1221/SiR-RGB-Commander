@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.3 - 2026-12-25
+
+- **New Games page** in the sidebar. Each game or app gets a card with its own icon (read from its .exe), name, the profile it uses with a live preview of that profile, an on/off switch, and a glowing **Running** badge while it is open. **+ Add game** lists the apps that are open right now, with their icons and a search box; **Browse…** picks any .exe. A **Right now** panel shows which game is driving the lighting.
+- **Gaming mode** moved to the Games page, with a live status: whether a fullscreen app is in front and the frame rate the lighting is using.
+- **New Schedule page** in the sidebar: a 24-hour timeline showing when the schedule runs and the current time, the days of the week it runs on (new), Dim / Lights off / Profile choices as tiles, a brightness slider, a preview of the chosen profile, and when it next starts. **When you're away** (lights off when locked, display off or asleep) moved here.
+- These settings were taken out of the Settings page. Existing game profiles and schedule settings carry over.
+
 ## 1.0.0-alpha.2 - 2026-12-25
 
 ### New

@@ -2,7 +2,7 @@
   <h1>SiR RGB Commander</h1>
   <p><strong>One app for all the RGB lighting in your PC, with its own built-in drivers.</strong></p>
   <p>
-    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.2" src="https://img.shields.io/badge/version-1.0.0--alpha.2-8b5cf6?style=for-the-badge"></a>
+    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.3" src="https://img.shields.io/badge/version-1.0.0--alpha.3-8b5cf6?style=for-the-badge"></a>
     <a href="#requirements"><img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&amp;logo=windows"></a>
     <a href="./LICENSE.txt"><img alt="GNU GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-3DA639?style=for-the-badge"></a>
   </p>
@@ -32,8 +32,8 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | **Profiles** | Create, duplicate, rename, reorder, import and export profiles, and switch with hotkeys or the tray menu. |
 | **Audio and screen reactive** | Effects that follow system audio (any playback or recording device) or the colours on screen. |
 | **Global hotkeys** | Ctrl+Alt+L lights on/off, Ctrl+Alt+Up/Down brightness, Ctrl+Alt+Left/Right or 1–9 for profiles. All can be changed. |
-| **Game & app profiles** | Switch to a profile while a chosen game or app runs, and back when it closes. |
-| **Schedule** | Dim the lights, turn them off or use a profile between two times every day. |
+| **Games page** | Give each game or app its own profile, with its icon and a live preview; it switches when the game starts and back when it closes. |
+| **Schedule page** | Dim the lights, turn them off or use a profile between two times on chosen days, shown on a 24-hour timeline. |
 | **Lights off when away** | Lights go off while the PC is locked, the display is off or the PC sleeps. |
 | **Gaming mode** | Lower frame rate while a fullscreen game or video is in front. |
 | **Auto-reconnect** | Devices plugged in or removed, and wake from sleep, are picked up by themselves. |
@@ -89,13 +89,17 @@ The file lists each device's vendor and product IDs, HID usage pages and interfa
 
 ![Hardware](./Screenshots/hardware.png)
 
-**Settings.** Startup, tray, performance, gaming mode, hotkeys and updates.
+**Settings.** Startup, tray, performance, hotkeys and updates.
 
 ![Settings](./Screenshots/settings.png)
 
-**Automation.** Game and app profiles, and the daily schedule.
+**Games.** Each game gets its own profile, icon and live preview; gaming mode lowers the frame rate while you play.
 
-![Automation](./Screenshots/automation.png)
+![Games](./Screenshots/games.png)
+
+**Schedule.** Dim, turn off or change the lighting by time of day, and when you step away.
+
+![Schedule](./Screenshots/schedule.png)
 
 ## Requirements
 
@@ -136,6 +140,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 | `rust/src/hardware.rs` | Hardware inventory, conflicting-app check and the device list export |
 | `rust/src/audio.rs`, `screen.rs` | WASAPI audio capture and analysis, screen colour sampling |
 | `rust/src/store.rs` | Settings and profiles |
+| `rust/src/apps.rs` | Open apps, exe names and icons for the Games page |
 | `rust/src/automation.rs`, `events.rs` | Game profiles, schedule and gaming mode checks; lock, display, sleep and device-change notifications |
 | `rust/src/applog.rs` | Support log |
 | `rust/src/updater.rs` | GitHub release check, download and SHA-512 verification |

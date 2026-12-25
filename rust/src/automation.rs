@@ -61,6 +61,21 @@ pub fn local_minutes() -> u32 {
     t.wHour as u32 * 60 + t.wMinute as u32
 }
 
+/// Day of the week, 0 = Sunday.
+pub fn local_weekday() -> u32 {
+    let mut t = unsafe { std::mem::zeroed::<windows_sys::Win32::Foundation::SYSTEMTIME>() };
+    unsafe { GetLocalTime(&mut t) };
+    t.wDayOfWeek as u32
+}
+
+/// Whether the schedule is on now: inside [from, to) and on one of `days` (0 = Sunday). The part of a
+/// window that runs past midnight belongs to the day it started on.
+pub fn schedule_active(now: u32, weekday: u32, from: u32, to: u32, days: &[u32]) -> bool {
+    if !in_window(now, from, to) { return false; }
+    let start_day = if from > to && now < to { (weekday + 6) % 7 } else { weekday };
+    days.is_empty() || days.contains(&start_day)
+}
+
 /// "HH:MM" → minutes since midnight.
 pub fn parse_hhmm(s: &str) -> Option<u32> {
     let (h, m) = s.trim().split_once(':')?;
@@ -83,5 +98,7 @@ mod tests {
         assert!(in_window(9 * 60, 8 * 60, 17 * 60) && !in_window(18 * 60, 8 * 60, 17 * 60));
         assert_eq!(exe_key("C:\\Games\\Cyber.EXE"), "cyber.exe");
         assert_eq!(exe_key("valorant"), "valorant.exe");
+        // Friday 23:00 → Saturday 07:00 runs only on Friday night when days = [5]
+        assert!(schedule_active(23 * 60 + 5, 5, f, t, &[5]) && schedule_active(60, 6, f, t, &[5]) && !schedule_active(60, 5, f, t, &[5]));
     }
 }

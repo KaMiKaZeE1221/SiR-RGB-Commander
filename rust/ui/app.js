@@ -112,6 +112,8 @@
     $('#scanHw').onclick = () => scanHardware(true);
     $('#exportHw').onclick = exportDevices;
     $('#reportHw').onclick = reportDevice;
+    $('#gAdd').onclick = pickGame;
+    $('#gBrowse').onclick = async () => { const a = await api.invoke('apps:browse'); if (a) addGame(a); };
     document.querySelector('.titlebar').addEventListener('dblclick', e => { if (e.target.closest('.title-right,.profile-pill')) return; api.invoke('win:ctl', 'max'); });
   }
 
@@ -122,6 +124,10 @@
     if (v === 'devices') renderDevices(true);
     if (v === 'profiles') renderProfiles();
     if (v === 'settings') renderSettings();
+    if (v === 'games') renderGames();
+    if (v === 'schedule') renderSchedule();
+    clearInterval(S.autoTimer); S.autoTimer = null;
+    if (v === 'games' || v === 'schedule') { pollAuto(); S.autoTimer = setInterval(pollAuto, 2000); }
     if (v === 'hardware') scanHardware(false);
   }
 
@@ -613,7 +619,6 @@
       </div>
       <div class="sgroup"><h3>Performance</h3>
         <div class="srow"><div><b>Frame rate</b><small>Higher is smoother; lower uses less CPU and bus time</small></div><div class="ctl"><select class="input" data-s="fps" style="width:120px">${[15, 20, 30, 45, 60].map(f => `<option value="${f}" ${+s.fps === f ? 'selected' : ''}>${f} fps</option>`).join('')}</select></div></div>
-        <div class="srow"><div><b>Gaming mode</b><small>Lower the frame rate while a fullscreen game or video is in front</small></div><div class="ctl"><select class="input" data-s="gamingFps" style="width:120px">${[[0, 'Off'], [20, '20 fps'], [15, '15 fps'], [10, '10 fps'], [5, '5 fps']].map(([v, l]) => `<option value="${v}" ${+(s.gamingFps || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
         <div class="srow"><div><b>Accent color</b><small>Interface highlight color</small></div><div class="ctl"><div class="swatch" style="background:${s.accent};width:30px;height:30px"><input type="color" data-s="accent" value="${s.accent}"></div></div></div>
       </div>
       <div class="sgroup"><h3>Startup &amp; window</h3>
@@ -621,7 +626,6 @@
         ${sw('startMinimized', 'Start minimized to tray', 'Run quietly in the notification area')}
         ${sw('closeToTray', 'Close button keeps running in tray', 'Effects keep playing when the window is closed')}
         ${sw('minimizeToTray', 'Minimize to tray', 'The minimize button hides the window to the tray icon instead of the taskbar')}
-        ${sw('offWhenAway', 'Lights off when away', 'Turn the lights off while the PC is locked, the display is off or the PC sleeps, and back on when you return')}
         <div class="srow"><div><b>When the app quits</b><small>What your devices should do after exit</small></div><div class="ctl"><select class="input" data-s="onExit" style="width:190px">
           <option value="keep" ${s.onExit === 'keep' ? 'selected' : ''}>Keep last colors</option><option value="hardware" ${s.onExit === 'hardware' ? 'selected' : ''}>Switch to hardware rainbow</option><option value="off" ${s.onExit === 'off' ? 'selected' : ''}>Turn lights off</option></select></div></div>
       </div>
@@ -629,16 +633,6 @@
         ${sw('hotkeys', 'Global hotkeys', 'Work from any app, even when this window is hidden')}
         <div class="hotkeys" id="keybinds"></div>
         <small class="muted" style="display:block;margin-top:10px">Click a shortcut, then press the new keys. Esc cancels, Backspace removes the shortcut.</small>
-      </div>
-      <div class="sgroup"><h3>Automation</h3>
-        <div class="srow"><div><b>Game &amp; app profiles</b><small>Switch to a profile while an app is running, and back when it closes</small></div></div>
-        <div id="appRules" class="app-rules"></div>
-        <div class="row app-add"><input type="text" class="input" id="arExe" list="arApps" placeholder="game.exe" spellcheck="false"><datalist id="arApps"></datalist><select class="input" id="arProf">${S.st.profiles.map(n => `<option ${n === S.st.activeProfile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><button class="ghost small" id="arAdd">Add</button></div>
-        ${sw('scheduleOn', 'Schedule', 'Change the lighting every day between two times')}
-        <div class="srow"><div><b>Between</b><small>Times past midnight work too, e.g. 23:00 to 07:00</small></div><div class="ctl row"><input type="time" class="input" data-s="scheduleFrom" value="${esc(s.scheduleFrom || '23:00')}"><span class="muted">and</span><input type="time" class="input" data-s="scheduleTo" value="${esc(s.scheduleTo || '07:00')}"></div></div>
-        <div class="srow"><div><b>During that time</b><small>A game profile still takes over while its game runs</small></div><div class="ctl row"><select class="input" data-s="scheduleAction" style="width:150px">${[['dim', 'Dim to'], ['off', 'Lights off'], ['profile', 'Use profile']].map(([v, l]) => `<option value="${v}" ${(s.scheduleAction || 'dim') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-          ${(s.scheduleAction || 'dim') === 'dim' ? `<select class="input" data-s="scheduleBrightness" style="width:90px">${[5, 10, 20, 30, 50, 70].map(v => `<option value="${v}" ${+(s.scheduleBrightness ?? 20) === v ? 'selected' : ''}>${v}%</option>`).join('')}</select>` : ''}
-          ${s.scheduleAction === 'profile' ? `<select class="input" data-s="scheduleProfile" style="width:150px">${S.st.profiles.map(n => `<option ${n === s.scheduleProfile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div></div>
       </div>
       <div class="sgroup"><h3>Updates</h3>
         ${sw('checkUpdates', 'Check for updates at startup', 'Looks for a newer release on GitHub a few seconds after the app starts')}
@@ -655,19 +649,11 @@
       const ev = el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : el.type === 'color' ? 'input' : 'change';
       el.addEventListener(ev, () => {
         let v = el.type === 'checkbox' ? el.checked : el.value;
-        if (key === 'port' || key === 'fps' || key === 'gamingFps' || key === 'scheduleBrightness') v = +v;
+        if (key === 'port' || key === 'fps') v = +v;
         if (key === 'accent') el.parentElement.style.background = v;
         api.invoke('settings:set', { [key]: v });
-        if (key === 'scheduleAction') { s.scheduleAction = v; renderSettings(); }
       });
     });
-    renderAppRules();
-    $('#arAdd').onclick = () => {
-      const exe = $('#arExe').value.trim(); if (!exe) return toast('Type the app\'s exe name, e.g. game.exe', 'error');
-      const rules = (S.st.settings.appProfiles || []).filter(x => x.exe.toLowerCase() !== exe.toLowerCase()).concat([{ exe, profile: $('#arProf').value }]);
-      S.st.settings.appProfiles = rules; api.invoke('settings:set', { appProfiles: rules }); $('#arExe').value = ''; renderAppRules();
-    };
-    api.invoke('apps:running').then(list => { const dl = $('#arApps'); if (dl) dl.innerHTML = list.map(n => `<option value="${esc(n)}">`).join(''); }).catch(() => {});
     renderKeybinds();
     $('#sReconnect').onclick = () => api.invoke('devices:rescan');
     $('#sFolder').onclick = () => api.invoke('config:folder');
@@ -677,14 +663,199 @@
     showUpdate();
   }
 
-  function renderAppRules() {
-    const box = $('#appRules'); if (!box) return;
+  // ---------------------------------------------------------------- games & schedule
+  const ICON = {
+    pad: '<svg viewBox="0 0 24 24"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.7 6.5A2.6 2.6 0 0 0 4.6 18c.9 0 1.7-.5 2.1-1.2L8 15h8l1.3 1.8c.4.7 1.2 1.2 2.1 1.2a2.6 2.6 0 0 0 2.6-2.9l-.7-6.5A4 4 0 0 0 17.3 5z"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    layers: '<svg viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  };
+  S.icons = S.icons || {};
+  // Exe icons come from the backend as raw RGBA; turn them into data URLs once and cache them.
+  function iconUrl(path) {
+    if (!path) return Promise.resolve(null);
+    const k = path.toLowerCase();
+    if (!S.icons[k]) S.icons[k] = api.invoke('apps:icon', { path }).then(ic => {
+      if (!ic || !ic.rgba) return null;
+      const bin = atob(ic.rgba), px = new Uint8ClampedArray(bin.length);
+      for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
+      const c = document.createElement('canvas'); c.width = ic.w; c.height = ic.h;
+      c.getContext('2d').putImageData(new ImageData(px, ic.w, ic.h), 0, 0);
+      return c.toDataURL();
+    }).catch(() => null);
+    return S.icons[k];
+  }
+  const initials = n => esc((n || '?').replace(/\.exe$/i, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?');
+  const appIcon = (path, name, cls = '') => `<div class="app-ico ${cls}" data-icon="${esc(path || '')}"><span>${initials(name)}</span></div>`;
+  function loadIcons(root) {
+    $$('[data-icon]', root).forEach(el => { const pth = el.dataset.icon; if (pth) iconUrl(pth).then(u => { if (u) { el.innerHTML = `<img src="${u}" alt="">`; el.classList.add('has-img'); el.style.setProperty('--ico', `url(${u})`); } }); });
+  }
+  const gameName = g => g.name || g.exe.replace(/\.exe$/i, '');
+  function profilePreview(cv, name) {
+    const pr = name === S.st.activeProfile ? prof() : (S.st.summaries || {})[name];
+    if (!pr || !cv) return;
+    const g = pr.global;
+    S.gameTiles.push({ cv, inst: FX.instance(g.effect, 48), p: FX.resolve(g.effect, g.params), bright: Math.max(0.35, (pr.brightness ?? 100) / 100) });
+  }
+  async function pollAuto() {
+    try { S.auto = await api.invoke('auto:status'); } catch { return; }
+    if (S.view === 'games') { renderNow(); renderGaming(); $$('.gcard').forEach(c => c.classList.toggle('running', (S.auto.running || []).includes(c.dataset.exe))); }
+    if (S.view === 'schedule') renderSchedStatus();
+  }
+  const saveRules = rules => { S.st.settings.appProfiles = rules; return api.invoke('settings:set', { appProfiles: rules }); };
+  const exeKey = e => { const n = (e || '').trim().split(/[\\/]/).pop().toLowerCase(); return !n || n.endsWith('.exe') ? n : n + '.exe'; };
+
+  function renderGames() {
     const rules = S.st.settings.appProfiles || [];
-    box.innerHTML = rules.length ? rules.map((x, i) => `<div class="app-rule"><b>${esc(x.exe)}</b><span class="muted">→</span><span>${esc(x.profile)}${S.st.profiles.includes(x.profile) ? '' : ' <em class="muted">(profile missing)</em>'}</span><button class="ghost small" data-rm="${i}" title="Remove">✕</button></div>`).join('') : '<small class="muted">No app profiles yet. Pick a running app or type its exe name, choose a profile, then press Add.</small>';
-    $$('[data-rm]', box).forEach(b => b.onclick = () => {
-      const rules2 = rules.filter((_, i) => i !== +b.dataset.rm);
-      S.st.settings.appProfiles = rules2; api.invoke('settings:set', { appProfiles: rules2 }); renderAppRules();
+    S.gameTiles = [];
+    renderGaming(); renderNow();
+    $('#gCount').textContent = rules.length ? `${rules.length} ${rules.length === 1 ? 'app' : 'apps'}` : '';
+    const opts = sel => S.st.profiles.map(n => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const running = (S.auto && S.auto.running) || [];
+    $('#gameGrid').innerHTML = rules.map((g, i) => {
+      const missing = !S.st.profiles.includes(g.profile), off = g.enabled === false, key = exeKey(g.exe);
+      return `<div class="gcard ${off ? 'disabled' : ''} ${running.includes(key) ? 'running' : ''}" data-i="${i}" data-exe="${esc(key)}">
+        <div class="gc-banner"><canvas></canvas><div class="gc-fade"></div>${appIcon(g.path, gameName(g), 'big')}<span class="gc-live"><i></i>Running</span></div>
+        <div class="gc-body"><b title="${esc(g.path || g.exe)}">${esc(gameName(g))}</b><small>${esc(key)}${g.path ? '' : ' · icon appears once it has run'}</small></div>
+        <div class="gc-foot"><label>Profile</label><select class="input" data-g="profile">${missing ? `<option selected>${esc(g.profile)} (missing)</option>` : ''}${opts(g.profile)}</select>
+          <label class="switch small" title="${off ? 'Turned off' : 'On'}"><input type="checkbox" data-g="enabled" ${off ? '' : 'checked'}><span></span></label>
+          <button class="icon-btn" data-g="remove" title="Remove">✕</button></div></div>`;
+    }).join('') + `<button class="gcard add" id="gAddTile"><div class="add-plus">+</div><b>Add a game or app</b><small>Pick from what's running, or browse for its .exe</small></button>`;
+    $$('#gameGrid .gcard[data-i]').forEach(card => {
+      const i = +card.dataset.i;
+      profilePreview($('canvas', card), rules[i].profile);
+      const upd = patch => saveRules(rules.map((g, j) => j === i ? Object.assign({}, g, patch) : g));
+      $('[data-g=profile]', card).onchange = e => { upd({ profile: e.target.value.replace(/ \(missing\)$/, '') }); };
+      $('[data-g=enabled]', card).onchange = e => { card.classList.toggle('disabled', !e.target.checked); upd({ enabled: e.target.checked }); };
+      $('[data-g=remove]', card).onclick = async () => { if (await confirmBox('Remove game', `Stop switching profile for ${gameName(rules[i])}?`, 'Remove')) saveRules(rules.filter((_, j) => j !== i)).then(renderGames); };
     });
+    $('#gAddTile').onclick = pickGame;
+    loadIcons($('#gameGrid'));
+  }
+
+  function renderGaming() {
+    const st = S.st.settings, fps = +(st.gamingFps || 0), a = S.auto || {};
+    const live = fps && a.gamingFps;
+    $('#gmCard').innerHTML = `<div class="gm-glow ${fps ? 'on' : ''}"></div>
+      <div class="gm-head"><div class="gm-ico ${fps ? 'on' : ''}">${ICON.pad}</div><div><b>Gaming mode</b><small>Lowers the frame rate while a fullscreen or borderless game or video is in front, so lighting takes less CPU while you play.</small></div></div>
+      <div class="seg gm-seg">${[[0, 'Off'], [20, '20 fps'], [15, '15 fps'], [10, '10 fps'], [5, '5 fps']].map(([v, l]) => `<button data-fps="${v}" class="${fps === v ? 'on accent' : ''}">${l}</button>`).join('')}</div>
+      <div class="gm-status ${live ? 'live' : ''}"><i></i>${!fps ? 'Off: lighting runs at the normal frame rate in games' : live ? `Fullscreen app in front: lighting at ${a.gamingFps} fps` : `Waiting for a fullscreen game (normal ${st.fps || 30} fps until then)`}</div>`;
+    $$('#gmCard [data-fps]').forEach(b => b.onclick = () => { S.st.settings.gamingFps = +b.dataset.fps; api.invoke('settings:set', { gamingFps: +b.dataset.fps }); renderGaming(); });
+  }
+
+  function renderNow() {
+    const a = S.auto || {}, rules = S.st.settings.appProfiles || [];
+    const ov = a.override, g = ov && rules.find(x => exeKey(x.exe) === (a.running || [])[0]);
+    const fromGame = ov && /running$/.test(ov.reason || '');
+    $('#nowCard').innerHTML = `<h3>Right now</h3>${fromGame && g
+      ? `<div class="now-row">${appIcon(g.path, gameName(g), 'mid')}<div><b>${esc(gameName(g))}</b><small>is running, so lighting uses <em>${esc(ov.profile)}</em></small></div></div>`
+      : ov ? `<div class="now-row"><div class="app-ico mid sched">${ICON.moon}</div><div><b>Schedule</b><small>lighting uses <em>${esc(ov.profile)}</em></small></div></div>`
+      : `<div class="now-row"><div class="app-ico mid idle">${ICON.layers}</div><div><b>${esc(S.st.activeProfile)}</b><small>${rules.length ? 'None of your games is running' : 'Add a game to switch its lighting automatically'}</small></div></div>`}
+      <small class="now-foot">Checked every 3 seconds. If you switch profile by hand while a game runs, your choice is kept when it closes.</small>`;
+    loadIcons($('#nowCard'));
+  }
+
+  function addGame(a) {
+    const rules = S.st.settings.appProfiles || [], key = exeKey(a.exe);
+    if (!key) return;
+    if (rules.some(g => exeKey(g.exe) === key)) { toast(`${a.name || key} is already in the list`); return; }
+    saveRules(rules.concat([{ exe: key, path: a.path || '', name: a.name || '', profile: S.st.activeProfile, enabled: true }])).then(() => { renderGames(); toast(`Added ${a.name || key}. Pick the profile it should use.`); });
+  }
+
+  async function pickGame() {
+    let list = [];
+    try { list = await api.invoke('apps:windows'); } catch { /* ignore */ }
+    const have = new Set((S.st.settings.appProfiles || []).map(g => exeKey(g.exe)));
+    let sel = null;
+    const body = `<input type="text" id="pkSearch" placeholder="Search running apps…" spellcheck="false">
+      <div class="pick-list" id="pkList">${list.length ? list.map((a, i) => `<button class="pick ${have.has(a.exe) ? 'have' : ''}" data-i="${i}">${appIcon(a.path, a.name, 'sm')}<span><b>${esc(a.name)}</b><small>${esc(a.title !== a.name ? a.title : a.exe)}</small></span>${have.has(a.exe) ? '<em>added</em>' : ''}</button>`).join('') : '<div class="empty">No apps with a window are open. Start the game, or use Browse… to choose its .exe.</div>'}</div>
+      <small style="color:var(--text3)">Only apps with an open window are listed. Start the game first, or use Browse.</small>`;
+    $('.modal-box').classList.add('wide');
+    const done = modal('Add a game or app', body, [{ label: 'Browse…', value: 'browse' }, { label: 'Cancel', value: null }, { label: 'Add', cls: 'primary', value: 'add' }]);
+    loadIcons($('#pkList'));
+    const items = $$('#pkList .pick');
+    items.forEach(b => {
+      b.onclick = () => { items.forEach(x => x.classList.remove('sel')); b.classList.add('sel'); sel = list[+b.dataset.i]; };
+      b.ondblclick = () => { sel = list[+b.dataset.i]; $('#modalActions').lastChild.click(); };
+    });
+    $('#pkSearch').oninput = e => { const q = e.target.value.toLowerCase(); items.forEach(b => { const a = list[+b.dataset.i]; b.style.display = (a.name + ' ' + a.exe + ' ' + a.title).toLowerCase().includes(q) ? '' : 'none'; }); };
+    const res = await done;
+    $('.modal-box').classList.remove('wide');
+    if (res === 'browse') { const a = await api.invoke('apps:browse'); if (a) addGame(a); return; }
+    if (res === 'add' && sel) addGame(sel);
+  }
+
+  // Schedule
+  const hm = t => { const [h, m] = (t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  const fmtT = m => { const h = Math.floor(m / 60) % 24, mm = m % 60; return `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`; };
+  const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+  function renderSchedule() {
+    const st = S.st.settings, on = !!st.scheduleOn, act = st.scheduleAction || 'dim';
+    const from = st.scheduleFrom || '23:00', to = st.scheduleTo || '07:00';
+    const days = Array.isArray(st.scheduleDays) ? st.scheduleDays : [0, 1, 2, 3, 4, 5, 6];
+    S.gameTiles = [];
+    const set = (patch, re = true) => { Object.assign(S.st.settings, patch); api.invoke('settings:set', patch); if (re) renderSchedule(); };
+    $('#schedWrap').innerHTML = `
+      <div class="sched-card ${on ? '' : 'off'}">
+        <div class="sc-head"><div class="gm-ico ${on ? 'on' : ''}">${ICON.moon}</div><div><b>Daily schedule</b><small>Every chosen day between two times. A game profile still takes over while its game runs.</small></div>
+          <label class="switch"><input type="checkbox" id="scOn" ${on ? 'checked' : ''}><span></span></label></div>
+        <div class="timeline" id="scLine">${[0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span class="tick" style="left:${h / 24 * 100}%"><em>${h === 24 ? '' : String(h).padStart(2, '0') + ':00'}</em></span>`).join('')}<div class="now-mark" id="scNow"><em></em></div></div>
+        <div class="sc-grid">
+          <div class="sc-block"><label>From</label><input type="time" class="input" id="scFrom" value="${esc(from)}"></div>
+          <div class="sc-block"><label>To</label><input type="time" class="input" id="scTo" value="${esc(to)}"></div>
+          <div class="sc-block grow"><label>Days</label><div class="days">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => `<button data-day="${i}" class="${days.includes(i) ? 'on' : ''}" title="${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}">${d}</button>`).join('')}</div></div>
+        </div>
+        <label class="sc-label">During that time</label>
+        <div class="act-tiles">
+          <button class="act ${act === 'dim' ? 'on' : ''}" data-act="dim"><div class="act-ico">${ICON.sun}</div><b>Dim</b><small>Turn brightness down</small></button>
+          <button class="act ${act === 'off' ? 'on' : ''}" data-act="off"><div class="act-ico">${ICON.moon}</div><b>Lights off</b><small>All software-controlled lights off</small></button>
+          <button class="act ${act === 'profile' ? 'on' : ''}" data-act="profile"><div class="act-ico">${ICON.layers}</div><b>Profile</b><small>Use a different profile</small></button>
+        </div>
+        ${act === 'dim' ? `<div class="act-opt"><label>Brightness</label><div class="slider-row"><input type="range" min="0" max="100" step="5" value="${+(st.scheduleBrightness ?? 20)}" id="scBright"><span>${+(st.scheduleBrightness ?? 20)}%</span></div></div>` : ''}
+        ${act === 'profile' ? `<div class="act-opt"><label>Profile</label><select class="input" id="scProf" style="width:220px">${S.st.profiles.map(n => `<option ${n === st.scheduleProfile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><canvas class="sc-prev" id="scPrev"></canvas></div>` : ''}
+        <div class="sc-status" id="scStatus"></div>
+      </div>
+      <div class="sched-card away">
+        <div class="sc-head"><div class="gm-ico ${st.offWhenAway ? 'on' : ''}">${ICON.lock}</div><div><b>When you're away</b><small>Turn the lights off while the PC is locked, the display is off or the PC sleeps, and back on when you return. Your on/off setting isn't changed.</small></div>
+          <label class="switch"><input type="checkbox" id="scAway" ${st.offWhenAway ? 'checked' : ''}><span></span></label></div>
+      </div>`;
+    if (act === 'profile') { if (!st.scheduleProfile && S.st.profiles[0]) set({ scheduleProfile: S.st.profiles[0] }, false); profilePreview($('#scPrev'), st.scheduleProfile || S.st.profiles[0]); }
+    drawTimeline();
+    renderSchedStatus();
+    fillRanges($('#schedWrap'));
+    $('#scOn').onchange = e => set({ scheduleOn: e.target.checked });
+    $('#scAway').onchange = e => set({ offWhenAway: e.target.checked });
+    $('#scFrom').onchange = e => set({ scheduleFrom: e.target.value });
+    $('#scTo').onchange = e => set({ scheduleTo: e.target.value });
+    $$('#schedWrap [data-day]').forEach(b => b.onclick = () => { const d = +b.dataset.day; const nd = days.includes(d) ? days.filter(x => x !== d) : days.concat([d]).sort(); set({ scheduleDays: nd }); });
+    $$('#schedWrap .act').forEach(b => b.onclick = () => set({ scheduleAction: b.dataset.act }));
+    const br = $('#scBright'); if (br) { const save = debounce(v => set({ scheduleBrightness: v }, false), 250); br.oninput = () => { br.nextElementSibling.textContent = br.value + '%'; save(+br.value); }; }
+    const sp = $('#scProf'); if (sp) sp.onchange = () => set({ scheduleProfile: sp.value });
+  }
+  function drawTimeline() {
+    const st = S.st.settings, line = $('#scLine'); if (!line) return;
+    $$('.seg-on', line).forEach(x => x.remove());
+    const f = hm(st.scheduleFrom || '23:00'), t = hm(st.scheduleTo || '07:00');
+    const parts = f === t ? [] : f < t ? [[f, t]] : [[f, 1440], [0, t]];
+    parts.forEach(([a, b]) => { const d = document.createElement('div'); d.className = 'seg-on ' + (st.scheduleAction || 'dim'); d.style.left = a / 1440 * 100 + '%'; d.style.width = (b - a) / 1440 * 100 + '%'; line.prepend(d); });
+    const now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+    const mk = $('#scNow'); mk.style.left = nm / 1440 * 100 + '%'; $('em', mk).textContent = 'Now ' + fmtT(nm);
+  }
+  function renderSchedStatus() {
+    const el = $('#scStatus'); if (!el) return;
+    drawTimeline();
+    const st = S.st.settings, a = S.auto || {};
+    if (!st.scheduleOn) { el.className = 'sc-status'; el.innerHTML = '<i></i>The schedule is off'; return; }
+    const what = { dim: `lights dimmed to ${+(st.scheduleBrightness ?? 20)}%`, off: 'lights off', profile: `using ${esc(st.scheduleProfile || '')}` }[st.scheduleAction || 'dim'];
+    if (a.schedule) { el.className = 'sc-status live'; el.innerHTML = `<i></i>Active now: ${what} until ${esc(st.scheduleTo || '07:00')}`; return; }
+    const f = hm(st.scheduleFrom || '23:00'), now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+    const days = Array.isArray(st.scheduleDays) ? st.scheduleDays : [0, 1, 2, 3, 4, 5, 6];
+    let wait = null;
+    for (let k = 0; k < 8 && wait === null; k++) { const day = (now.getDay() + k) % 7, m = k * 1440 + f - nm; if (m > 0 && (!days.length || days.includes(day))) wait = m; }
+    el.className = 'sc-status';
+    el.innerHTML = wait === null ? '<i></i>No days chosen' : `<i></i>Starts at ${esc(st.scheduleFrom || '23:00')} (in ${fmtDur(wait)}): ${what}`;
   }
 
   // ---------------------------------------------------------------- updates
@@ -835,6 +1006,9 @@
         const p = ti && ti.source === 'custom' && ti.effect === tile.id ? FX.resolve(tile.id, ti.params) : tile.p;
         drawStrip(tile.cv, tile.inst.render(ctx, p));
       }
+    } else if (S.view === 'games' || S.view === 'schedule') {
+      const ctx = { t, dt: 1 / 60, audio: fakeAudio(t), cpu: 0.5, screen: fakeScreen(t) };
+      for (const tile of S.gameTiles || []) if (tile.cv.isConnected) drawStrip(tile.cv, tile.inst.render(ctx, tile.p).map(c => [c[0] * tile.bright, c[1] * tile.bright, c[2] * tile.bright]));
     } else if (S.view === 'profiles') {
       const ctx = { t, dt: 1 / 60, audio: fakeAudio(t), cpu: 0.5, screen: fakeScreen(t) };
       for (const tile of S.profileTiles) drawStrip(tile.cv, tile.inst.render(ctx, tile.p).map(c => [c[0] * tile.bright, c[1] * tile.bright, c[2] * tile.bright]));
@@ -856,6 +1030,8 @@
     markGallery();
     if (S.view === 'devices') renderDevices();
     if (S.view === 'profiles') renderProfiles();
+    if (S.view === 'games') renderGames();
+    if (S.view === 'schedule') renderSchedule();
   }
 
   async function init() {

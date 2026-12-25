@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod applog;
+mod apps;
 mod audio;
 mod automation;
 mod device;
@@ -45,6 +46,7 @@ static LOCKED: AtomicBool = AtomicBool::new(false);
 static DISPLAY_OFF: AtomicBool = AtomicBool::new(false);
 static ASLEEP: AtomicBool = AtomicBool::new(false);
 static RESCAN_PENDING: AtomicBool = AtomicBool::new(false);
+static AUTO_STATUS: Mutex<Option<Value>> = Mutex::new(None);
 static SCHED_OFF: AtomicBool = AtomicBool::new(false);
 static GAMING_FPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CONNECTED_AT: Mutex<Option<Instant>> = Mutex::new(None);
@@ -193,14 +195,27 @@ fn automation_loop() {
                 (st.get("appProfiles").cloned().unwrap_or(json!([])), st.clone(), st.get("gamingFps").and_then(|v| v.as_u64()).unwrap_or(0), c.store.profile_names())
             };
             // Game / app profiles: the first rule whose app is running wins.
-            let rules: Vec<(String, String)> = rules.as_array().map(|a| a.iter().filter_map(|r| Some((automation::exe_key(r.get("exe")?.as_str()?), r.get("profile")?.as_str()?.to_string()))).filter(|(e, p)| !e.is_empty() && names.contains(p)).collect()).unwrap_or_default();
+            let rules: Vec<(String, String)> = rules.as_array().map(|a| a.iter().filter(|r| r.get("enabled") != Some(&json!(false))).filter_map(|r| Some((automation::exe_key(r.get("exe")?.as_str()?), r.get("profile")?.as_str()?.to_string()))).filter(|(e, p)| !e.is_empty() && names.contains(p)).collect()).unwrap_or_default();
             let running = if rules.is_empty() { Default::default() } else { automation::running_exes() };
             let mut want: Option<(String, String)> = rules.iter().find(|(e, _)| running.contains(e)).map(|(e, p)| (p.clone(), format!("{e} is running")));
             // Schedule
             let on = sched.get("scheduleOn").and_then(|v| v.as_bool()).unwrap_or(false);
             let from = sched.get("scheduleFrom").and_then(|v| v.as_str()).and_then(automation::parse_hhmm);
             let to = sched.get("scheduleTo").and_then(|v| v.as_str()).and_then(automation::parse_hhmm);
-            let active = on && matches!((from, to), (Some(f), Some(t)) if automation::in_window(automation::local_minutes(), f, t));
+            let days: Vec<u32> = sched.get("scheduleDays").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|d| d.as_u64().map(|d| d as u32)).collect()).unwrap_or_default();
+            let active = on && matches!((from, to), (Some(f), Some(t)) if automation::schedule_active(automation::local_minutes(), automation::local_weekday(), f, t, &days));
+            // Fill in the exe path of typed-in apps once they run, so the Games page can show their icon.
+            if let Some(arr) = core().store.settings().get("appProfiles").and_then(|v| v.as_array()).cloned() {
+                let mut changed = false;
+                let arr: Vec<Value> = arr.into_iter().map(|mut r| {
+                    let exe = automation::exe_key(r.get("exe").and_then(|v| v.as_str()).unwrap_or(""));
+                    if r.get("path").and_then(|v| v.as_str()).unwrap_or("").is_empty() && running.contains(&exe) {
+                        if let Some(path) = apps::find_running(&exe) { r["name"] = json!(apps::friendly_name(&path)); r["path"] = json!(path); changed = true; }
+                    }
+                    r
+                }).collect();
+                if changed { core().store.set_settings(&json!({ "appProfiles": arr })); push_state(); }
+            }
             let action = sched.get("scheduleAction").and_then(|v| v.as_str()).unwrap_or("dim").to_string();
             if active && action == "profile" && want.is_none() {
                 if let Some(p) = sched.get("scheduleProfile").and_then(|v| v.as_str()).filter(|p| names.iter().any(|n| n == p)) { want = Some((p.to_string(), "scheduled".into())); }
@@ -228,7 +243,13 @@ fn automation_loop() {
                 _ => {}
             }
             // Gaming mode
-            let g = if gaming_fps > 0 && automation::fullscreen_app_in_front() { gaming_fps } else { 0 };
+            let fullscreen = automation::fullscreen_app_in_front();
+            let g = if gaming_fps > 0 && fullscreen { gaming_fps } else { 0 };
+            *AUTO_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(json!({
+                "running": rules.iter().filter(|(e, _)| running.contains(e)).map(|(e, _)| e.clone()).collect::<Vec<_>>(),
+                "override": overridden.as_ref().map(|(p, _)| json!({ "profile": p, "reason": reason })),
+                "fullscreen": fullscreen, "gamingFps": g, "schedule": active, "scheduleAction": action,
+            }));
             if GAMING_FPS.swap(g, Ordering::Relaxed) != g { applog::log(&if g > 0 { format!("gaming mode: fullscreen app, {g} fps") } else { "gaming mode: off".into() }); }
             std::thread::sleep(Duration::from_secs(3));
         }
@@ -541,6 +562,16 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
             push_state(); ok
         }
         "devices:report" => { shell_open(&format!("https://github.com/{}/issues/new?template=device-support.yml", updater::REPOSITORY)); ok }
+        "apps:windows" => Ok(json!(apps::windows())),
+        "apps:icon" => Ok(apps::icon(&sv(&data, "path"))),
+        "apps:browse" => {
+            let mut dlg = rfd::FileDialog::new().set_title("Choose a game or app").add_filter("Programs", &["exe"]);
+            if let Some(w) = main_window() { dlg = dlg.set_parent(&w); }
+            let Some(p) = dlg.pick_file() else { return Ok(Value::Null) };
+            let path = p.display().to_string();
+            Ok(json!({ "exe": automation::exe_key(&path), "path": path, "name": apps::friendly_name(&path) }))
+        }
+        "auto:status" => Ok(AUTO_STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or(json!({}))),
         "apps:running" => { let mut v: Vec<String> = automation::running_exes().into_iter().collect(); v.sort(); Ok(json!(v)) }
         "hotkeys:suspend" => { if data.as_bool().unwrap_or(false) { let _ = app().global_shortcut().unregister_all(); } else { register_hotkeys(); } push_state(); ok }
         "devices:rescan" => { connect(); ok }
@@ -655,9 +686,9 @@ fn main() {
                     for v in views.split(',') {
                         let (v, scroll) = v.split_once('@').unwrap_or((v, "0"));
                         if let Some(w) = main_window() {
-                            let _ = w.eval(&format!("document.querySelector('.nav[data-view=\"{v}\"]').click(); setTimeout(() => [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).forEach(e => e.scrollTop = {scroll}), 300)"));
+                            let _ = w.eval(&format!("(document.querySelector('{v}'.startsWith('#') ? '{v}' : '.nav[data-view=\"{v}\"]')).click(); setTimeout(() => [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).forEach(e => e.scrollTop = {scroll}), 300)"));
                             std::thread::sleep(Duration::from_secs(if v == "hardware" { 12 } else { 3 }));
-                            if let Ok(h) = w.hwnd() { screen::capture_window(h.0 as isize, &std::path::Path::new(&dir).join(format!("view-{v}{}.bmp", if scroll == "0" { String::new() } else { format!("-{scroll}") }))); }
+                            if let Ok(h) = w.hwnd() { screen::capture_window(h.0 as isize, &std::path::Path::new(&dir).join(format!("view-{}{}.bmp", v.trim_start_matches('#'), if scroll == "0" { String::new() } else { format!("-{scroll}") }))); }
                         }
                     }
                     quit();

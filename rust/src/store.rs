@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 pub fn default_settings() -> Value {
     json!({
-        "fps": 30, "power": true, "launchAtLogin": false, "startMinimized": false, "closeToTray": true, "minimizeToTray": false, "offWhenAway": false, "autoReconnect": true, "appProfiles": [], "gamingFps": 0, "scheduleOn": false, "scheduleFrom": "23:00", "scheduleTo": "07:00", "scheduleAction": "dim", "scheduleBrightness": 20, "scheduleProfile": "", "maxRate": {},
+        "fps": 30, "power": true, "launchAtLogin": false, "startMinimized": false, "closeToTray": true, "minimizeToTray": false, "offWhenAway": false, "autoReconnect": true, "appProfiles": [], "gamingFps": 0, "scheduleOn": false, "scheduleFrom": "23:00", "scheduleTo": "07:00", "scheduleAction": "dim", "scheduleBrightness": 20, "scheduleProfile": "", "scheduleDays": [0, 1, 2, 3, 4, 5, 6], "maxRate": {},
         "hotkeys": true, "keybinds": {}, "audioDevice": "default-output", "audioGain": 100, "onExit": "keep",
         "colorOrder": {}, "zoneSizes": {}, "accent": "#7c5cff", "checkUpdates": true
     })
