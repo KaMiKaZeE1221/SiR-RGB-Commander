@@ -6,6 +6,14 @@ use hidapi::{HidApi, HidDevice};
 
 pub mod asus_aura_keyboard;
 pub mod asus_aura_usb;
+pub mod coolermaster_argb;
+pub mod coolermaster_argb_gen2;
+pub mod coolermaster_gpu;
+pub mod coolermaster_keyboard;
+mod coolermaster_keyboard_tables;
+pub mod coolermaster_monitor;
+pub mod coolermaster_mouse;
+pub mod coolermaster_rgb;
 pub mod corsair_commander_core;
 pub mod corsair_lighting_node;
 pub mod creative_ae5;
@@ -27,8 +35,7 @@ pub mod steelseries;
 pub mod hid_lamparray;
 pub mod razer;
 pub mod corsair_icue_link;
-pub mod nollie;
-pub mod coolermaster_small_argb;
+pub mod nollie;
 pub mod asrock_polychrome_usb;
 pub mod thermaltake_riing;
 pub mod nzxt_kraken_x2;
@@ -80,8 +87,7 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("Windows Dynamic Lighting", hid_lamparray::detect),
     ("Razer", razer::detect),
     ("Corsair iCUE LINK", corsair_icue_link::detect),
-    ("Nollie", nollie::detect),
-    ("Cooler Master Small ARGB", coolermaster_small_argb::detect),
+    ("Nollie", nollie::detect),
     ("ASRock Polychrome USB", asrock_polychrome_usb::detect),
     ("Thermaltake Riing", thermaltake_riing::detect),
     ("NZXT Kraken X2", nzxt_kraken_x2::detect),
@@ -95,6 +101,13 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("HyperX microphones", hyperx_mics::detect),
     ("Ducky keyboards", ducky::detect),
     ("Patriot Viper mouse", patriot_viper_mouse::detect),
+    ("Cooler Master ARGB", coolermaster_argb::detect),
+    ("Cooler Master ARGB Gen 2", coolermaster_argb_gen2::detect),
+    ("Cooler Master RGB", coolermaster_rgb::detect),
+    ("Cooler Master keyboard", coolermaster_keyboard::detect),
+    ("Cooler Master mouse / mat", coolermaster_mouse::detect),
+    ("Cooler Master GPU", coolermaster_gpu::detect),
+    ("Cooler Master monitor / desk", coolermaster_monitor::detect),
 ];
 
 /// Motherboard model from the registry (used as the Aura controller's name).
@@ -147,4 +160,9 @@ pub fn hid_find<'a>(ctx: &'a Ctx, vid: u16, pids: &[u16], iface: Option<i32>, pa
 pub fn hid_xfer(dev: &HidDevice, bytes: &[u8], len: usize, read_ms: i32) -> Vec<u8> {
     hid_write(dev, &[&[0u8][..], bytes].concat(), len);
     if read_ms >= 0 { hid_read(dev, read_ms) } else { vec![] }
+}
+/// True when a HID collection has this usage page / usage and sits on `iface`
+/// (Windows reports -1 for devices that have only one interface, which also matches).
+pub fn hid_match(d: &hidapi::DeviceInfo, iface: i32, page: u16, usage: u16) -> bool {
+    d.usage_page() == page && d.usage() == usage && (d.interface_number() == iface || d.interface_number() < 0)
 }
