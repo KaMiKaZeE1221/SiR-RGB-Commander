@@ -302,14 +302,19 @@
     return out;
   }
 
+  // Each effect's settings are remembered per profile (and per zone), so going back to an effect restores them.
   function chooseEffect(id) {
     const ti = targetInfo();
-    const params = carryParams(ti.effect, ti.params, id);
+    if (ti.source === 'custom' && ti.effect === id) return;
+    const holder = ti.kind === 'global' ? prof().global : (prof().zones[S.target] || {});
+    const saved = Object.assign({}, holder.saved || {});
+    if (ti.source === 'custom' && ti.effect && ti.params) saved[ti.effect] = clone(ti.params);
+    const params = saved[id] ? clone(saved[id]) : carryParams(ti.effect, ti.params, id);
     if (ti.kind === 'global') {
-      prof().global = { effect: id, params };
+      prof().global = { effect: id, params, saved };
       api.invoke('profile:setGlobal', prof().global);
     } else {
-      prof().zones[S.target] = { source: 'custom', effect: id, params };
+      prof().zones[S.target] = { source: 'custom', effect: id, params, saved };
       api.invoke('zone:set', { key: S.target, patch: prof().zones[S.target] });
     }
     S.paramsSig = '';

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.4 - 2026-12-25
+
+- **Effects keep their settings.** Each profile now remembers the settings of every effect you have used, for all synced zones and for each zone on its own. Switch to another effect and back, and your colours, speed and other settings are restored instead of reset. Reset still returns an effect to its defaults.
+- **CPU Load colours by load %.** Instead of an unlabelled idle → busy colour list, CPU Load now has a low, medium and high colour, each with the load % it is shown at (20 %, 50 % and 85 % by default). Colours blend between those points. Custom CPU Load colours from earlier versions are kept.
+
 ## 1.0.0-alpha.3 - 2026-12-25
 
 - **New Games page** in the sidebar. Each game or app gets a card with its own icon (read from its .exe), name, the profile it uses with a live preview of that profile, an on/off switch, and a glowing **Running** badge while it is open. **+ Add game** lists the apps that are open right now, with their icons and a search box; **Browse…** picks any .exe. A **Right now** panel shows which game is driving the lighting.

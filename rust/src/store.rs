@@ -61,6 +61,7 @@ impl Store {
                 data["activeProfile"] = json!(active.unwrap_or_else(|| data["profiles"].as_object().unwrap().keys().next().cloned().unwrap_or_default()));
             }
         }
+        migrate(&mut data);
         Store { dir, file, data, dirty_at: None }
     }
 
@@ -152,5 +153,26 @@ impl Store {
         self.data["profiles"].as_object_mut().unwrap().insert(name.clone(), p);
         self.save();
         Ok(name)
+    }
+}
+
+/// CPU Load used to take a list of colours spread evenly over 0-100 %. Keep custom colours as the low / medium / high stops.
+fn migrate(data: &mut Value) {
+    let fix = |e: &mut Value| {
+        if e.get("effect").and_then(|v| v.as_str()) != Some("cpuLoad") { return; }
+        let Some(pm) = e.get_mut("params").and_then(|v| v.as_object_mut()) else { return };
+        if pm.contains_key("low") { return; }
+        let Some(cols) = pm.remove("colors").and_then(|v| v.as_array().cloned()).filter(|c| !c.is_empty()) else { return };
+        let n = cols.len();
+        pm.insert("low".into(), cols[0].clone());
+        pm.insert("mid".into(), cols[n / 2].clone());
+        pm.insert("high".into(), cols[n - 1].clone());
+        pm.insert("lowAt".into(), json!(0)); pm.insert("midAt".into(), json!(50)); pm.insert("highAt".into(), json!(100));
+    };
+    if let Some(profs) = data.get_mut("profiles").and_then(|v| v.as_object_mut()) {
+        for pr in profs.values_mut() {
+            if let Some(g) = pr.get_mut("global") { fix(g); }
+            if let Some(z) = pr.get_mut("zones").and_then(|v| v.as_object_mut()) { for v in z.values_mut() { fix(v); } }
+        }
     }
 }

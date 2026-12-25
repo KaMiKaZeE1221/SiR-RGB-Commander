@@ -483,7 +483,8 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
         }
         "profile:setGlobal" => {
             let mut c = core();
-            c.store.profile_mut()["global"] = json!({ "effect": data["effect"], "params": data["params"] });
+            let saved = data.get("saved").cloned().or_else(|| c.store.profile()["global"].get("saved").cloned()).unwrap_or(json!({}));
+            c.store.profile_mut()["global"] = json!({ "effect": data["effect"], "params": data["params"], "saved": saved });
             c.store.save(); c.engine.invalidate(); ok
         }
         "profile:set" => {
@@ -686,7 +687,7 @@ fn main() {
                     for v in views.split(',') {
                         let (v, scroll) = v.split_once('@').unwrap_or((v, "0"));
                         if let Some(w) = main_window() {
-                            let _ = w.eval(&format!("(document.querySelector('{v}'.startsWith('#') ? '{v}' : '.nav[data-view=\"{v}\"]')).click(); setTimeout(() => [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).forEach(e => e.scrollTop = {scroll}), 300)"));
+                            let _ = w.eval(&format!("(document.querySelector(/^[#.]/.test('{v}') ? '{v}' : '.nav[data-view=\"{v}\"]')).click(); setTimeout(() => [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).forEach(e => e.scrollTop = {scroll}), 300)"));
                             std::thread::sleep(Duration::from_secs(if v == "hardware" { 12 } else { 3 }));
                             if let Ok(h) = w.hwnd() { screen::capture_window(h.0 as isize, &std::path::Path::new(&dir).join(format!("view-{}{}.bmp", v.trim_start_matches('#'), if scroll == "0" { String::new() } else { format!("-{scroll}") }))); }
                         }

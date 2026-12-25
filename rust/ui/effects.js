@@ -334,11 +334,16 @@
     },
     {
       id: 'cpuLoad', name: 'CPU Load', category: 'Reactive', icon: '⚙', needs: 'cpu',
-      params: [P.colors('colors', 'Colors (idle → busy)', ['#00ff60', '#ffd000', '#ff0020']), P.select('style', 'Style', 'color', [['color', 'Color shift'], ['meter', 'Meter bar']]), P.color('background', 'Meter background', '#000000')],
+      params: [P.color('low', 'Low load color', '#00ff60'), P.range('lowAt', 'Low load (this color at or below)', 20, 0, 100, 1, '%'), P.color('mid', 'Medium load color', '#ffd000'), P.range('midAt', 'Medium load (this color at)', 50, 0, 100, 1, '%'), P.color('high', 'High load color', '#ff0020'), P.range('highAt', 'High load (this color at or above)', 85, 0, 100, 1, '%'), P.select('style', 'Style', 'color', [['color', 'Color shift'], ['meter', 'Meter bar']]), P.color('background', 'Meter background', '#000000')],
       render(s, { p, cpu, u }, out) {
-        const c = gradient(p.colors, cpu, false);
-        if (p.style === 'meter') for (let i = 0; i < out.length; i++) out[i] = u[i] <= cpu ? gradient(p.colors, u[i], false) : p.background;
-        else fill(out, c);
+        const stops = [[p.lowAt / 100, p.low], [p.midAt / 100, p.mid], [p.highAt / 100, p.high]].sort((a, b) => a[0] - b[0]);
+        const at = x => {
+          if (x <= stops[0][0]) return stops[0][1];
+          for (let k = 0; k < 2; k++) if (x <= stops[k + 1][0]) return mix(stops[k][1], stops[k + 1][1], (x - stops[k][0]) / Math.max(1e-4, stops[k + 1][0] - stops[k][0]));
+          return stops[2][1];
+        };
+        if (p.style === 'meter') for (let i = 0; i < out.length; i++) out[i] = u[i] <= cpu ? at(u[i]) : p.background;
+        else fill(out, at(cpu));
       },
     },
     {

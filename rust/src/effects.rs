@@ -122,7 +122,7 @@ pub fn effects() -> Vec<Def> {
         d("audioSpectrum", "Audio Spectrum", "Reactive", "▥", Some("audio"), vec![p_colors("colors", "Colors (low → high)", &["#ff0040", "#ff8000", "#00ff80", "#0080ff"]), p_range("sensitivity", "Sensitivity", 60.0, 1.0, 100.0, ""), p_toggle("mirror", "Mirror from center", true), p_color("background", "Background", "#000000")]),
         d("audioPulse", "Beat Pulse", "Reactive", "◈", Some("audio"), vec![p_colors("colors", "Colors (change on beat)", &["#ff0060", "#00d0ff", "#a000ff", "#ffe000"]), p_select("band", "React to", "bass", &[("bass", "Bass"), ("mid", "Mids"), ("treble", "Treble"), ("level", "Everything")]), p_range("sensitivity", "Sensitivity", 60.0, 1.0, 100.0, ""), p_range("floor", "Idle glow", 8.0, 0.0, 50.0, "%")]),
         d("audioVu", "VU Meter", "Reactive", "▮", Some("audio"), vec![p_colors("colors", "Colors", &["#00ff40", "#ffe000", "#ff0000"]), p_range("sensitivity", "Sensitivity", 60.0, 1.0, 100.0, ""), p_toggle("mirror", "Mirror from center", false), p_color("background", "Background", "#000000")]),
-        d("cpuLoad", "CPU Load", "Reactive", "⚙", Some("cpu"), vec![p_colors("colors", "Colors (idle → busy)", &["#00ff60", "#ffd000", "#ff0020"]), p_select("style", "Style", "color", &[("color", "Color shift"), ("meter", "Meter bar")]), p_color("background", "Meter background", "#000000")]),
+        d("cpuLoad", "CPU Load", "Reactive", "⚙", Some("cpu"), vec![p_color("low", "Low load color", "#00ff60"), p_range("lowAt", "Low load (this color at or below)", 20.0, 0.0, 100.0, "%"), p_color("mid", "Medium load color", "#ffd000"), p_range("midAt", "Medium load (this color at)", 50.0, 0.0, 100.0, "%"), p_color("high", "High load color", "#ff0020"), p_range("highAt", "High load (this color at or above)", 85.0, 0.0, 100.0, "%"), p_select("style", "Style", "color", &[("color", "Color shift"), ("meter", "Meter bar")]), p_color("background", "Meter background", "#000000")]),
         d("screenAmbient", "Screen Ambient", "Reactive", "▭", Some("screen"), vec![p_select("mode", "Mapping", "spatial", &[("spatial", "Left → right across LEDs"), ("average", "Whole screen average")]), p_range("saturation", "Color boost", 40.0, 0.0, 100.0, "%"), p_range("smoothing", "Smoothing", 50.0, 0.0, 95.0, "%")]),
     ]
 }
@@ -384,8 +384,16 @@ impl Instance {
             }
             "cpuLoad" => {
                 let cpu = ctx.cpu;
-                if p.s("style") == "meter" { for i in 0..n { out[i] = if u[i] <= cpu { gradient(p.cs("colors"), u[i], false) } else { p.c("background") }; } }
-                else { fill(out, gradient(p.cs("colors"), cpu, false)); }
+                // Colours fixed at set load levels, blended in between.
+                let mut stops = [(p.n("lowAt") / 100.0, p.c("low")), (p.n("midAt") / 100.0, p.c("mid")), (p.n("highAt") / 100.0, p.c("high"))];
+                stops.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                let at = |x: f32| -> C {
+                    if x <= stops[0].0 { return stops[0].1; }
+                    for w in stops.windows(2) { if x <= w[1].0 { let span = (w[1].0 - w[0].0).max(1e-4); return mix(w[0].1, w[1].1, (x - w[0].0) / span); } }
+                    stops[2].1
+                };
+                if p.s("style") == "meter" { for i in 0..n { out[i] = if u[i] <= cpu { at(u[i]) } else { p.c("background") }; } }
+                else { fill(out, at(cpu)); }
             }
             "screenAmbient" => {
                 if let State::Screen { cur } = &mut self.state {
