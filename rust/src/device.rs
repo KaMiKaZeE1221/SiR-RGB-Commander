@@ -122,6 +122,7 @@ pub trait Device: Send {
     /// True while the device is still fading towards its last colours; it then gets tick() about every frame.
     fn easing(&self) -> bool { false }
     fn tick(&mut self) {}
+    fn set_rate(&mut self, _fps: f64) {}
     fn close(&mut self) {}
 }
 
@@ -136,6 +137,8 @@ pub enum Msg {
     Frame(usize, Vec<Rgb>),
     Direct(usize),
     Mode(usize, String, HwOpts),
+    /// The device's update-rate limit from the Devices page (0 = full rate).
+    Rate(usize, f64),
     Resize(usize, usize, usize, Sender<Option<Info>>),
     Close(Sender<()>),
 }
@@ -181,6 +184,7 @@ fn run(mut devices: Vec<Box<dyn Device>>, rx: Receiver<Msg>, stats: std::sync::A
         match rx.recv_timeout(wait) {
             Ok(Msg::Frame(i, c)) => { pending.insert(i, c); }
             Ok(Msg::Direct(i)) => { if let Some(d) = devices.get_mut(i) { d.set_direct(); } }
+            Ok(Msg::Rate(i, fps)) => { if let Some(d) = devices.get_mut(i) { d.set_rate(fps); } }
             Ok(Msg::Mode(i, name, opts)) => {
                 pending.remove(&i);
                 if let Some(d) = devices.get_mut(i) {

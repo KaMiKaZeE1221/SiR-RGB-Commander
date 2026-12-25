@@ -31,6 +31,7 @@ pub struct Dev {
     slow_sig: Option<String>,
     flash_custom: bool,
     last_send: Option<Instant>,
+    rate: f64,
 }
 
 struct Target { d: usize, z: usize, reverse: bool }
@@ -95,7 +96,7 @@ impl Engine {
             let same: Vec<usize> = names.iter().enumerate().filter(|(_, n)| **n == info.name).map(|(i, _)| i).collect();
             let key = if same.len() > 1 { format!("{} #{}", info.name, same.iter().position(|i| *i == index).unwrap() + 1) } else { info.name.clone() };
             let direct = info.modes.iter().position(|m| m.name == "Direct");
-            Dev { index, key, host, local, per_led: direct.is_some(), active_mode: direct.unwrap_or(0), info, zones: vec![], leds: 0, phys_leds: 0, remap: false, buf: vec![], sent: None, applied: None, assist: None, slow_sig: None, flash_custom: false, last_send: None }
+            Dev { index, key, host, local, per_led: direct.is_some(), active_mode: direct.unwrap_or(0), info, zones: vec![], leds: 0, phys_leds: 0, remap: false, buf: vec![], sent: None, applied: None, assist: None, slow_sig: None, flash_custom: false, last_send: None, rate: 0.0 }
         }).collect();
         self.status["drivers"] = json!(self.hosts.iter().map(|h| h.name.clone()).collect::<Vec<_>>());
         self.status["errors"] = json!(errors);
@@ -384,6 +385,7 @@ impl Engine {
             }
             // Optional per-device update limit (e.g. the AE-5, whose driver is slow); the latest colours still get sent.
             let max = rate_map.get(&self.devices[di].key).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            if self.devices[di].rate != max { self.devices[di].rate = max; let d = &self.devices[di]; self.send(d, Msg::Rate(d.local, max)); }
             if !is_flash && max > 0.0 && self.devices[di].last_send.map(|t| now.duration_since(t).as_secs_f64() < 1.0 / max).unwrap_or(false) { continue; }
             if self.devices[di].sent.as_deref() != Some(&bytes[..]) {
                 self.devices[di].last_send = Some(now);

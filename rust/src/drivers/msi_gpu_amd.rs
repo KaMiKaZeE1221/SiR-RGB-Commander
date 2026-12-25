@@ -68,11 +68,12 @@ fn adl() -> Option<&'static Adl> {
     }).as_ref()
 }
 
-/// The GPU has one LED, so streamed effects jump from colour to colour on it; colours are eased towards each new
-/// frame instead (about 0.4 s to settle), which looks like the smooth fades of its built-in modes.
+/// The card shows one colour on all its LEDs, and its firmware fades a little each time it gets a new colour, so a
+/// fast stream of colours looks stepped. Colours are eased towards each new frame (about 0.4 s to settle), and the
+/// Devices page update rate sets how often a colour is written, so the card's own fades can join up.
 const EASE_SECS: f32 = 0.4;
 
-struct MsiGpu { adl: &'static Adl, adapter: i32, info: Info, direct: bool, last: Option<Rgb>, target: Option<Rgb>, cur: [f32; 3], at: std::time::Instant }
+struct MsiGpu { adl: &'static Adl, adapter: i32, info: Info, direct: bool, last: Option<Rgb>, target: Option<Rgb>, cur: [f32; 3], at: std::time::Instant, every: std::time::Duration, wrote: std::time::Instant }
 
 impl MsiGpu {
     fn xfer(&self, action: i32, offset: u8, data: &mut [u8]) -> bool {
@@ -93,7 +94,8 @@ impl MsiGpu {
             if (goal - self.cur[ch]).abs() < 1.0 { self.cur[ch] = goal; }
         }
         let c = [self.cur[0].round() as u8, self.cur[1].round() as u8, self.cur[2].round() as u8];
-        if self.last == Some(c) { return; }
+        if self.last == Some(c) || self.wrote.elapsed() < self.every { return; }
+        self.wrote = std::time::Instant::now();
         self.write(R_UNKNOWN, 0);
         self.rgb(R1, c);
         self.last = Some(c);
@@ -111,8 +113,9 @@ impl Device for MsiGpu {
         if self.target != Some(c) { self.target = Some(c); }
         self.step();
     }
-    fn easing(&self) -> bool { self.direct && self.target.map(|t| (0..3).any(|ch| self.cur[ch] != t[ch] as f32)).unwrap_or(false) }
+    fn easing(&self) -> bool { self.direct && self.target.map(|t| self.last != Some(t) || (0..3).any(|ch| self.cur[ch] != t[ch] as f32)).unwrap_or(false) }
     fn tick(&mut self) { self.step(); }
+    fn set_rate(&mut self, fps: f64) { self.every = std::time::Duration::from_millis(if fps > 0.0 { (1000.0 / fps) as u64 } else { 33 }); }
     fn set_hardware_mode(&mut self, m: &Mode, opts: &HwOpts) {
         self.direct = false; self.target = None;
         let cols = opts.colors.clone().filter(|c| !c.is_empty()).unwrap_or_else(|| m.colors.clone());
@@ -153,7 +156,7 @@ pub fn detect(_ctx: &Ctx) -> Vec<Detected> {
             modes.push(m);
         }
         let g = MsiGpu {
-            adl, adapter: a.adapter_index, direct: false, last: None, target: None, cur: [0.0; 3], at: std::time::Instant::now(),
+            adl, adapter: a.adapter_index, direct: false, last: None, target: None, cur: [0.0; 3], at: std::time::Instant::now(), every: std::time::Duration::from_millis(33), wrote: std::time::Instant::now(),
             info: Info {
                 name: (*name).into(), vendor: "MSI".into(), kind: "GPU".into(), description: "MSI GPU RGB controller over AMD ADL I2C".into(),
                 location: format!("I2C: AMD ADL adapter {}, address 0x68", a.adapter_index),

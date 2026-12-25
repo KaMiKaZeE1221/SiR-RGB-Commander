@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.8 - 2026-12-25
+
+- **GPU update rate controls the fades.** The MSI GPU fades a little on its own each time it gets a new colour, so a fast stream of colours looked stepped. Its Update rate on the Devices page now sets how often a colour is written (new 3 fps and 1 fps choices), so the card's own fades can join into one smooth transition.
+
 ## 1.0.0-alpha.7 - 2026-12-25
 
 - **Smooth colour changes on the GPU.** The MSI GPU has a single LED, so streamed effects jumped from colour to colour on it. Its colour now eases towards each new frame (about 0.4 s to settle), giving slow fades like its built-in modes, for Aurora and every other streamed effect.
