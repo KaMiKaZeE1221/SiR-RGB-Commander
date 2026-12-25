@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.6 - 2026-12-25
+
+- **GPU effects fixed.** Aurora, Fire, Ocean, Color Wave, moving Gradient, Comet, Starfield, Ripples and Marquee were shown on the MSI GPU with its built-in two-colour "Fade In" animation, which could stay stuck on the first colour (for example green with Aurora). These effects now stream the real colours to the GPU, the same as every other device. Breathing, Spectrum / Rainbow, Strobe, Heartbeat and Emergency still use the GPU's matching built-in animations.
+
 ## 1.0.0-alpha.5 - 2026-12-25
 
 - **Corsair Commander Core / Core XT flicker.** The last colours are now re-sent every 2 seconds instead of every 5 when nothing changes, so if another program briefly puts the controller back into its own lighting, it is corrected much sooner. Missing replies from the controller are written to the app log, which shows when another program is talking to it at the same time.
