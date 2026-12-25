@@ -149,3 +149,18 @@ mod tests {
     #[test]
     fn hash() { assert_eq!(base64(&Sha512::digest(b"abc")), "3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw=="); }
 }
+
+#[cfg(test)]
+mod live {
+    // Network test against the published release: cargo test --release -- --ignored
+    #[test]
+    #[ignore]
+    fn check_and_download_live_release() {
+        let s = super::check().expect("check");
+        println!("{}", serde_json::to_string_pretty(&s).unwrap());
+        let mut last = 0;
+        let p = super::download(&s, |d, _| last = d).expect("download");
+        println!("downloaded {} bytes to {}", last, p.display());
+        std::fs::remove_file(p).unwrap();
+    }
+}
