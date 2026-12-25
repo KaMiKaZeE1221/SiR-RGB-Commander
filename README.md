@@ -1,0 +1,137 @@
+<div align="center">
+  <h1>SiR RGB Commander</h1>
+  <p><strong>One app for all the RGB lighting in your PC, with its own built-in drivers.</strong></p>
+  <p>
+    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.1" src="https://img.shields.io/badge/version-1.0.0--alpha.1-8b5cf6?style=for-the-badge"></a>
+    <a href="#requirements"><img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&amp;logo=windows"></a>
+    <a href="./LICENSE.txt"><img alt="GNU GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-3DA639?style=for-the-badge"></a>
+  </p>
+  <p>
+    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases">Download</a> ·
+    <a href="./CHANGELOG.md">What's new</a> ·
+    <a href="#supported-hardware">Supported hardware</a> ·
+    <a href="#help-add-your-hardware">Help add your hardware</a> ·
+    <a href="#screenshots">Screenshots</a>
+  </p>
+</div>
+
+![SiR RGB Commander lighting page with the Rainbow profile](./Screenshots/lighting.png)
+
+SiR RGB Commander is an open-source Windows app, written in Rust, that controls the motherboard, graphics card, mouse, keyboard, sound card and power supply lighting in a PC from one place. It talks to each device itself, through USB HID, AMD's display I2C and the Creative audio driver, so it needs no OpenRGB, no vendor software and no background services.
+
+> **Alpha.** This is the first public build. It has been tested on one PC (the devices marked *tested* below). Devices marked *untested* use drivers written from published protocol details and have not been tried on real hardware yet. Please report what works and what doesn't.
+
+## At a glance
+
+| | |
+|---|---|
+| **22 effects** | Static, Gradient, Breathing, Spectrum Cycle, Strobe, Rainbow Wave, Color Wave, Plasma, Aurora, Fire, Ocean, Starfield, Ripples, Comet, Marquee, Emergency, Heartbeat, Audio Spectrum, Beat Pulse, VU Meter, CPU Load and Screen Ambient. |
+| **One span or per zone** | Run one effect across every device as a single continuous strip, or give any zone its own effect, or turn it off. |
+| **Per-device control** | Software effects, the device's own hardware modes (speed, brightness, direction, colours), or leave it alone. Brightness, white balance, colour order and reverse for each device. |
+| **Addressable headers** | Set the LED count of ARGB headers (motherboard, AE-5) to match the fans and strips plugged in. |
+| **Profiles** | Create, duplicate, rename, reorder, import and export profiles, and switch with hotkeys or the tray menu. |
+| **Audio and screen reactive** | Effects that follow system audio (any playback or recording device) or the colours on screen. |
+| **Global hotkeys** | Ctrl+Alt+L lights on/off, Ctrl+Alt+Up/Down brightness, Ctrl+Alt+Left/Right or 1–9 for profiles. All can be changed. |
+| **Tray app** | Launch at sign-in, start minimized, close or minimize to tray, and choose what the lights do when the app quits. |
+| **Hardware page** | Everything detected in the PC and whether its lighting can be controlled, plus a warning when other RGB software is running. |
+| **Export device list** | Save a JSON file of every USB, HID and PCI device with its IDs, so support for new hardware can be added. |
+| **In-app updates** | Checks GitHub for new releases and installs them from Settings. |
+| **Light on resources** | About 150 MB of memory in all and a 3.5 MB installer, instead of about 430 MB for the earlier Electron build. |
+
+## Supported hardware
+
+| Device | Connection | Status |
+|---|---|---|
+| ASUS Aura USB motherboards (ROG Strix B550-A Gaming) | USB HID | Tested |
+| ASUS Aura USB motherboards (ROG Strix Z790-F Gaming WiFi and other Aura USB boards) | USB HID | Untested |
+| MSI Radeon RX 6800 XT Gaming X Trio | AMD display I2C | Tested |
+| Logitech G502 HERO | USB HID (HID++ 2.0) | Tested |
+| Logitech G502 X Plus and other HID++ 2.0 mice, wired or through Lightspeed/Unifying receivers | USB HID | Untested |
+| Creative Sound BlasterX AE-5 / AE-5 Plus (onboard LEDs and ARGB header) | Creative audio driver | Tested |
+| Thermaltake Toughpower iRGB PLUS 1050W Platinum (fan ring) | USB HID | Tested |
+| HyperX Alloy MKW100 | USB HID | Tested |
+| ASUS ROG Strix Scope II 96 Wireless (USB cable) | USB HID | Untested |
+| Corsair Commander Core / Commander Core XT | USB HID | Untested |
+
+RAM, CPU coolers and fans wired to a motherboard header are lit through that header. The Hardware page lists everything else it finds and says plainly when a device has RGB that can't be controlled from software yet.
+
+## Help add your hardware
+
+If a device isn't supported yet:
+
+1. Open **Hardware** and press **Export device list…**.
+2. Save the file and attach it to a [new issue](https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/issues/new) with the make and model of the device.
+
+The file lists each device's vendor and product IDs, HID usage pages and interfaces, and names, plus your OS, motherboard, graphics card and memory models. It does **not** include serial numbers or your PC's name. It's plain JSON, so you can read it before sending.
+
+## Screenshots
+
+**Lighting.** Live previews of every device, the zones an effect applies to, and the effect library.
+
+![Lighting](./Screenshots/lighting.png)
+
+**Devices.** How each device is driven, brightness, white balance, colour order and LED counts.
+
+![Devices](./Screenshots/devices.png)
+
+**Profiles.** Each profile stores effects, per-device modes and brightness.
+
+![Profiles](./Screenshots/profiles.png)
+
+**Hardware.** Everything detected in the PC, and whether its lighting can be controlled.
+
+![Hardware](./Screenshots/hardware.png)
+
+**Settings.** Startup, tray, performance, hotkeys and updates.
+
+![Settings](./Screenshots/settings.png)
+
+## Requirements
+
+- 64-bit Windows 10 or 11.
+- Microsoft Edge WebView2 Runtime (already part of Windows 11 and up-to-date Windows 10).
+- For the AE-5: Creative's AE-5 driver. For MSI Radeon cards: the AMD Adrenalin driver.
+
+## Install and update
+
+Download `SiR-RGB-Commander-Setup-<version>.exe` from [Releases](https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases) and run it. Later versions can be installed from **Settings → Updates**: the app reads the release's `latest.yml`, downloads the installer, checks its size and SHA-512, and runs it.
+
+Profiles and settings are kept in `%APPDATA%\SiR RGB Commander\config.json`, and are left in place when the app is uninstalled. Close other RGB apps (Armoury Crate, iCUE, G HUB, SignalRGB, OpenRGB and the like) or turn off their lighting control, or they will fight over the same devices.
+
+## Build from source
+
+You need Rust (stable, MSVC toolchain) and, for the installer, NSIS 3.
+
+```powershell
+cd rust
+cargo build --release
+```
+
+The app is `rust\target\release\sir-rgb-commander.exe`. To build the installer and `latest.yml` into `V<version>\`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+```
+
+### Code layout
+
+| Path | What it is |
+|---|---|
+| `rust/src/main.rs` | App start, window, tray, hotkeys, the UI bridge (`ipc`), login item and updates |
+| `rust/src/engine.rs` | Render loop: applies profiles, runs effects, sends frames to devices |
+| `rust/src/effects.rs` | The effect library |
+| `rust/src/device.rs` | The device model and a host thread for each driver |
+| `rust/src/drivers/` | Built-in drivers, one file per device family, listed in `drivers/mod.rs` |
+| `rust/src/hardware.rs` | Hardware inventory, conflicting-app check and the device list export |
+| `rust/src/audio.rs`, `screen.rs` | WASAPI audio capture and analysis, screen colour sampling |
+| `rust/src/store.rs` | Settings and profiles |
+| `rust/src/updater.rs` | GitHub release check, download and SHA-512 verification |
+| `rust/ui/` | The interface (HTML, CSS, JS) |
+| `installer/`, `scripts/` | NSIS installer and the build script that writes `latest.yml` |
+| `src/` | The earlier Electron build (1.0), kept for reference |
+
+To add a driver, add a file under `rust/src/drivers/` with a `detect(ctx) -> Vec<Detected>` function that returns devices implementing the `Device` trait, and list it in `DRIVERS` in `drivers/mod.rs`.
+
+## License
+
+GNU General Public License v3.0. See [LICENSE.txt](./LICENSE.txt).

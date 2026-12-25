@@ -1,0 +1,24 @@
+{
+  "name": "sir-rgb-commander",
+  "productName": "SiR RGB Commander",
+  "version": "1.0.0",
+  "description": "SiR RGB Commander - unified RGB lighting control",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/make-icon.js",
+    "package": "node scripts/make-icon.js && electron-packager . \"SiR RGB Commander\" --platform=win32 --arch=x64 --out=dist --overwrite --asar=false --icon=assets/icon.ico --ignore=\"^/dist\" --ignore=\"^/scripts\" --ignore=\"npx.ps1\" --app-copyright=\"Personal build\" --win32metadata.ProductName=\"SiR RGB Commander\" --win32metadata.FileDescription=\"SiR RGB Commander\""
+  },
+  "author": "SiR",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  },
+  "dependencies": {
+    "koffi": "^3.5.1",
+    "node-hid": "^3.5.0"
+  }
+}

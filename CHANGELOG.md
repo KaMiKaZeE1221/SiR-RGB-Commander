@@ -1,0 +1,29 @@
+# Changelog
+
+## 1.0.0-alpha.1 - 2026-12-25
+
+First public build, and the first one written in Rust. It replaces the private Electron 1.0 build with a native app that looks and works the same, and reads the same profiles and settings, so nothing needs to be set up again.
+
+### New
+
+- **Rebuilt in Rust (Tauri 2).** The interface is the same one, drawn by Windows' built-in WebView2 instead of a bundled Chromium. On the test PC it uses about 150 MB of memory in all (31 MB for the app and about 120 MB for WebView2) instead of about 430 MB for the Electron build, and the installer is about 3.5 MB.
+- **Export device list.** Hardware → **Export device list…** saves a JSON file with every USB, HID and PCI device in the PC: vendor and product IDs, HID usage pages and interfaces, names, and whether SiR RGB Commander already supports and controls each one. Send it with a feature request so support for new hardware can be added. Serial numbers and the PC name are left out.
+- **In-app updates.** Settings → **Updates** checks GitHub for a newer release a few seconds after start (it can be turned off), or on demand with **Check for updates**. **Download & install** fetches the installer, checks its size and SHA-512 against the release's `latest.yml`, and runs it. Alpha and beta releases are included.
+- **Installer** with Start menu and optional desktop shortcuts, and an uninstaller in Windows' Apps list. Profiles and settings in `%APPDATA%\SiR RGB Commander` are kept on uninstall.
+
+### Device support
+
+- ASUS Aura USB motherboard controllers (RGB and addressable headers), including the ROG Strix B550-A and Z790-F.
+- MSI Radeon graphics cards over AMD's display I2C (tested on the RX 6800 XT Gaming X Trio).
+- Logitech HID++ 2.0 mice, wired and through Lightspeed/Unifying receivers (tested on the G502 HERO; G502 X Plus support is new and untested).
+- Creative Sound BlasterX AE-5 (5 internal LEDs plus its addressable header).
+- Thermaltake Toughpower iRGB PLUS / DPS G digital PSUs (12-LED fan ring), alongside SiR System Monitor reading the same PSU.
+- HyperX Alloy MKW100 keyboard.
+- ASUS ROG Strix Scope II 96 Wireless keyboard over its USB cable (new, untested).
+- Corsair Commander Core and Commander Core XT (new, untested).
+
+### Fixes compared to the Electron build
+
+- The Thermaltake PSU is no longer sometimes missed at start while another app is reading its sensors: the app now asks again if the PSU was busy.
+- The Creative AE-5 takes half the CPU it did. Each update keeps Creative's driver busy for about 4.5 ms of CPU time, and every frame used to be sent twice. It is now sent once, at most 20 times a second and only when its colours change, and sent again a second after the colours settle in case the card missed it. With an animated effect on every device, the app went from about 28% to about 12% of one CPU core on the test PC.
+- A driver that fails no longer stops the others: each driver runs on its own thread and a failure in one is reported on the Hardware page.

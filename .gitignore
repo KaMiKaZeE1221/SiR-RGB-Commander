@@ -1,0 +1,7 @@
+node_modules/
+dist/
+rust/target/
+rust/gen/
+V*/
+*.log
+npx.ps1
