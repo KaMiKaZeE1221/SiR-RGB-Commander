@@ -2,7 +2,7 @@
   <h1>SiR RGB Commander</h1>
   <p><strong>One app for all the RGB lighting in your PC, with its own built-in drivers.</strong></p>
   <p>
-    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.11" src="https://img.shields.io/badge/version-1.0.0--alpha.11-8b5cf6?style=for-the-badge"></a>
+    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-beta.1" src="https://img.shields.io/badge/version-1.0.0--beta.1-8b5cf6?style=for-the-badge"></a>
     <a href="#requirements"><img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&amp;logo=windows"></a>
     <a href="./LICENSE.txt"><img alt="GNU GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-3DA639?style=for-the-badge"></a>
   </p>
@@ -19,7 +19,7 @@
 
 SiR RGB Commander is an open-source Windows app, written in Rust, that controls the motherboard, graphics card, mouse, keyboard, sound card and power supply lighting in a PC from one place. It talks to each device itself, through USB HID, AMD's display I2C and the Creative audio driver, so it needs no OpenRGB, no vendor software and no background services.
 
-> **Alpha.** This is the first public build. It has been tested on one PC (the devices marked *tested* below). Devices marked *untested* use drivers written from published protocol details and have not been tried on real hardware yet. Please report what works and what doesn't.
+> **Beta.** This is an early public build. It has been tested on one PC (the devices marked *tested* below). Devices marked *untested* use drivers written from published protocol details and have not been tried on real hardware yet. Please report what works and what doesn't.
 
 ## At a glance
 

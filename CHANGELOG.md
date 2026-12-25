@@ -1,7 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11 - 2026-12-25
+## 1.0.0-beta.1 - 2026-12-25
 
+First beta. This is the build that was briefly published as alpha.11.
+
+- **Updates are found again.** GitHub listed alpha.11 below alpha.6, so the update check missed it. The app now picks the highest version number itself, and releases are tagged so GitHub lists them in order.
 - **New Segments effect.** Splits any zone into blocks of colour, for example half a fan red and half blue. Pick up to 8 colours, repeat the pattern (handy for several fans on one channel), shift it round, soften the edges or reverse it. Give a single zone its own effect from the Lighting page to split just that device.
 - **Smooth GPU fades, back on the card's own animation.** Hardware tests on an MSI RX 6800 XT Gaming X Trio showed that the card changes colour instantly and a stream of colours never fades smoothly on it, while its built-in Fade In is perfectly smooth. Aurora, Fire, Ocean, Color Wave, moving Gradient and similar effects use Fade In again, between the effect's colours. The GPU Update rate on the Devices page now also sets how often colours are written.
 - **GPU lighting is one colour.** The same tests showed the card's controller shows a single colour on all its LEDs in every mode, so it can't be split per LED.

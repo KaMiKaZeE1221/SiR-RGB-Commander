@@ -45,16 +45,23 @@ pub fn is_newer(current: &str, latest: &str) -> bool {
     matches!((parse(current), parse(latest)), (Some(c), Some(l)) if l > c)
 }
 
+/// "V1.0.0-alpha.11_Release" -> 1.0.0-alpha.11; tags that don't parse sort lowest.
+pub fn tag_version(tag: &str) -> Option<semver::Version> {
+    semver::Version::parse(tag.trim().trim_start_matches(['v', 'V']).trim_end_matches("_Release")).ok()
+}
+
 fn get(url: &str) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> { ureq::get(url).header("User-Agent", USER_AGENT).call() }
 
 /// Checks the newest GitHub release (pre-releases included). Returns what the Settings page shows.
 pub fn check() -> Result<Value, String> {
     let current = env!("CARGO_PKG_VERSION");
     // The newest release, pre-releases included (releases/latest skips them).
-    let release = ureq::get(&format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=10"))
+    // GitHub does not list releases in version order (it sorts "alpha.11_Release" below "alpha.6_Release"), so the
+    // highest version among the tags is picked.
+    let release = ureq::get(&format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"))
         .header("User-Agent", USER_AGENT).header("Accept", "application/vnd.github+json").call().ok()
         .and_then(|mut r| r.body_mut().read_json::<Value>().ok())
-        .and_then(|v| v.as_array().and_then(|a| a.iter().find(|r| r["draft"] != json!(true)).cloned()));
+        .and_then(|v| v.as_array().and_then(|a| a.iter().filter(|r| r["draft"] != json!(true)).max_by_key(|r| tag_version(r["tag_name"].as_str().unwrap_or(""))).cloned()));
     let yml_url = release.as_ref()
         .and_then(|r| r["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"] == "latest.yml")).and_then(|x| x["browser_download_url"].as_str()).map(String::from))
         .unwrap_or_else(|| format!("https://github.com/{REPOSITORY}/releases/latest/download/latest.yml"));
@@ -138,6 +145,11 @@ pub fn base64(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn picks_highest_tag() {
+        assert!(tag_version("V1.0.0-alpha.11_Release") > tag_version("V1.0.0-alpha.6_Release"));
+        assert!(tag_version("junk").is_none());
+    }
     #[test]
     fn reads_latest_yml() {
         let t = "version: 1.0.0-alpha.1\nfiles:\n  - url: SiR-RGB-Commander-Setup-1.0.0-alpha.1.exe\n    sha512: abc==\n    size: 1234\npath: SiR-RGB-Commander-Setup-1.0.0-alpha.1.exe\nsha512: abc==\nreleaseDate: '2026-12-25T00:00:00.000Z'\n";
