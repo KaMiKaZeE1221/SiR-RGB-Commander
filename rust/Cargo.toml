@@ -1,6 +1,6 @@
 [package]
 name = "sir-rgb-commander"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.2"
 description = "SiR RGB Commander - unified RGB lighting control"
 authors = ["SiR_KaMiKaZeE"]
 edition = "2021"
@@ -50,6 +50,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_RemoteDesktop",
   "Win32_System_SystemServices",
   "Win32_System_LibraryLoader",
+  "Win32_System_SystemInformation",
 ] }
 
 [profile.release]

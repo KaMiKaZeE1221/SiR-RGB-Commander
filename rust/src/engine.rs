@@ -30,6 +30,7 @@ pub struct Dev {
     assist: Option<String>,
     slow_sig: Option<String>,
     flash_custom: bool,
+    last_send: Option<Instant>,
 }
 
 struct Target { d: usize, z: usize, reverse: bool }
@@ -60,6 +61,8 @@ pub struct Engine {
     pub preview: bool,
     /// Lights temporarily off (PC locked, display off or asleep) without changing the saved power setting.
     pub blank: bool,
+    /// Brightness limit from the schedule (1.0 = none).
+    pub cap: f32,
     pub needs: Needs,
     flash: Option<(String, Instant)>,
 }
@@ -76,7 +79,7 @@ impl Engine {
         Engine {
             hosts: vec![], devices: vec![], status: json!({ "connected": false, "connecting": false, "error": "", "drivers": [], "errors": [], "fps": 0 }),
             plan: None, plan_id: 0, plan_at: now, instances: HashMap::new(), audio: Audio::default(), screen: Screen::default(), cpu: 0.0, cpu_prev: None, cpu_at: now,
-            t0: now, last: now, still_at: None, frames: 0, fps_t: now, preview: true, blank: false, needs: Needs::default(), flash: None,
+            t0: now, last: now, still_at: None, frames: 0, fps_t: now, preview: true, blank: false, cap: 1.0, needs: Needs::default(), flash: None,
         }
     }
 
@@ -92,7 +95,7 @@ impl Engine {
             let same: Vec<usize> = names.iter().enumerate().filter(|(_, n)| **n == info.name).map(|(i, _)| i).collect();
             let key = if same.len() > 1 { format!("{} #{}", info.name, same.iter().position(|i| *i == index).unwrap() + 1) } else { info.name.clone() };
             let direct = info.modes.iter().position(|m| m.name == "Direct");
-            Dev { index, key, host, local, per_led: direct.is_some(), active_mode: direct.unwrap_or(0), info, zones: vec![], leds: 0, phys_leds: 0, remap: false, buf: vec![], sent: None, applied: None, assist: None, slow_sig: None, flash_custom: false }
+            Dev { index, key, host, local, per_led: direct.is_some(), active_mode: direct.unwrap_or(0), info, zones: vec![], leds: 0, phys_leds: 0, remap: false, buf: vec![], sent: None, applied: None, assist: None, slow_sig: None, flash_custom: false, last_send: None }
         }).collect();
         self.status["drivers"] = json!(self.hosts.iter().map(|h| h.name.clone()).collect::<Vec<_>>());
         self.status["errors"] = json!(errors);
@@ -332,7 +335,7 @@ impl Engine {
             if needs != self.needs { self.needs = needs; out.needs = Some(needs); }
         }
         let power = store.setting_bool("power") && !self.blank;
-        let master = store.profile().get("brightness").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32 / 100.0;
+        let master = store.profile().get("brightness").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32 / 100.0 * self.cap;
         {
             let ctx = Ctx { t, dt, audio: &self.audio, cpu: self.cpu, screen: &self.screen };
             let plan = self.plan.as_ref().unwrap();
@@ -354,6 +357,7 @@ impl Engine {
         let mut frame = Map::new();
         let on = (now.duration_since(self.t0).as_millis() / 250) % 2 == 0;
         let order_map = store.settings().get("colorOrder").cloned().unwrap_or(json!({}));
+        let rate_map = store.settings().get("maxRate").cloned().unwrap_or(json!({}));
         for di in 0..self.devices.len() {
             let cfg = Self::dev_cfg(store, &self.devices[di]);
             let is_flash = flashing.as_deref() == Some(self.devices[di].key.as_str());
@@ -390,7 +394,11 @@ impl Engine {
                 if self.devices[di].slow_sig.as_deref() == Some(&sig) || now.duration_since(self.plan_at) < Duration::from_millis(400) { continue; }
                 self.devices[di].slow_sig = Some(sig); self.devices[di].sent = None;
             }
+            // Optional per-device update limit (e.g. the AE-5, whose driver is slow); the latest colours still get sent.
+            let max = rate_map.get(&self.devices[di].key).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            if !is_flash && max > 0.0 && self.devices[di].last_send.map(|t| now.duration_since(t).as_secs_f64() < 1.0 / max).unwrap_or(false) { continue; }
             if self.devices[di].sent.as_deref() != Some(&bytes[..]) {
+                self.devices[di].last_send = Some(now);
                 let d = &self.devices[di];
                 let mut cols: Vec<Rgb> = if d.remap {
                     // Resample each zone's virtual LEDs onto its physical LEDs (centre sample keeps colours vivid).

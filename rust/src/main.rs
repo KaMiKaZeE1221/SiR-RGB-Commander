@@ -3,6 +3,7 @@
 
 mod applog;
 mod audio;
+mod automation;
 mod device;
 mod drivers;
 mod effects;
@@ -44,6 +45,8 @@ static LOCKED: AtomicBool = AtomicBool::new(false);
 static DISPLAY_OFF: AtomicBool = AtomicBool::new(false);
 static ASLEEP: AtomicBool = AtomicBool::new(false);
 static RESCAN_PENDING: AtomicBool = AtomicBool::new(false);
+static SCHED_OFF: AtomicBool = AtomicBool::new(false);
+static GAMING_FPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CONNECTED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static SCREEN_ON: AtomicBool = AtomicBool::new(false);
 static VISIBLE: AtomicBool = AtomicBool::new(true);
@@ -126,7 +129,7 @@ fn detect_all() -> (Vec<Host>, Vec<String>) {
 /// Lights go dark while the PC is locked, the display is off or the PC sleeps (when that option is on).
 fn update_blank() {
     let mut c = core();
-    let want = c.store.setting_bool("offWhenAway") && (LOCKED.load(Ordering::SeqCst) || DISPLAY_OFF.load(Ordering::SeqCst) || ASLEEP.load(Ordering::SeqCst));
+    let want = SCHED_OFF.load(Ordering::SeqCst) || (c.store.setting_bool("offWhenAway") && (LOCKED.load(Ordering::SeqCst) || DISPLAY_OFF.load(Ordering::SeqCst) || ASLEEP.load(Ordering::SeqCst)));
     if c.engine.blank != want {
         c.engine.blank = want;
         let Core { store, engine, .. } = &mut *c;
@@ -175,6 +178,63 @@ fn on_event(e: events::Event) {
     }
 }
 
+// ---------------------------------------------------------------- automation
+/// Every 3 s: switches to a game's profile while it runs (then back), applies the schedule, and lowers the
+/// frame rate while a fullscreen app is in front. One process snapshot and a few window calls per check.
+fn automation_loop() {
+    std::thread::Builder::new().name("automation".into()).spawn(|| {
+        // (profile we switched to, profile to return to)
+        let mut overridden: Option<(String, String)> = None;
+        let mut reason = String::new();
+        loop {
+            let (rules, sched, gaming_fps, names) = {
+                let c = core();
+                let st = c.store.settings();
+                (st.get("appProfiles").cloned().unwrap_or(json!([])), st.clone(), st.get("gamingFps").and_then(|v| v.as_u64()).unwrap_or(0), c.store.profile_names())
+            };
+            // Game / app profiles: the first rule whose app is running wins.
+            let rules: Vec<(String, String)> = rules.as_array().map(|a| a.iter().filter_map(|r| Some((automation::exe_key(r.get("exe")?.as_str()?), r.get("profile")?.as_str()?.to_string()))).filter(|(e, p)| !e.is_empty() && names.contains(p)).collect()).unwrap_or_default();
+            let running = if rules.is_empty() { Default::default() } else { automation::running_exes() };
+            let mut want: Option<(String, String)> = rules.iter().find(|(e, _)| running.contains(e)).map(|(e, p)| (p.clone(), format!("{e} is running")));
+            // Schedule
+            let on = sched.get("scheduleOn").and_then(|v| v.as_bool()).unwrap_or(false);
+            let from = sched.get("scheduleFrom").and_then(|v| v.as_str()).and_then(automation::parse_hhmm);
+            let to = sched.get("scheduleTo").and_then(|v| v.as_str()).and_then(automation::parse_hhmm);
+            let active = on && matches!((from, to), (Some(f), Some(t)) if automation::in_window(automation::local_minutes(), f, t));
+            let action = sched.get("scheduleAction").and_then(|v| v.as_str()).unwrap_or("dim").to_string();
+            if active && action == "profile" && want.is_none() {
+                if let Some(p) = sched.get("scheduleProfile").and_then(|v| v.as_str()).filter(|p| names.iter().any(|n| n == p)) { want = Some((p.to_string(), "scheduled".into())); }
+            }
+            let cap = if active && action == "dim" { sched.get("scheduleBrightness").and_then(|v| v.as_f64()).unwrap_or(20.0).clamp(0.0, 100.0) as f32 / 100.0 } else { 1.0 };
+            { let mut c = core(); if (c.engine.cap - cap).abs() > 0.001 { c.engine.cap = cap; c.engine.invalidate(); } }
+            let off = active && action == "off";
+            if SCHED_OFF.swap(off, Ordering::SeqCst) != off { applog::log(&format!("schedule: lights {}", if off { "off" } else { "back on" })); update_blank(); }
+            // Profile override
+            let current = core().store.active().to_string();
+            match (&want, &overridden) {
+                (Some((p, why)), None) => {
+                    if &current != p { applog::log(&format!("profile {p}: {why}")); activate_profile(p); }
+                    overridden = Some((p.clone(), current)); reason = why.clone();
+                }
+                (Some((p, why)), Some((cur, prev))) if p != cur => {
+                    if &current == cur { applog::log(&format!("profile {p}: {why}")); activate_profile(p); }
+                    overridden = Some((p.clone(), prev.clone())); reason = why.clone();
+                }
+                (None, Some((cur, prev))) => {
+                    // Go back, unless the profile was changed by hand in the meantime.
+                    if &current == cur && names.contains(prev) && prev != cur { applog::log(&format!("profile {prev}: back from {reason}")); activate_profile(prev); }
+                    overridden = None;
+                }
+                _ => {}
+            }
+            // Gaming mode
+            let g = if gaming_fps > 0 && automation::fullscreen_app_in_front() { gaming_fps } else { 0 };
+            if GAMING_FPS.swap(g, Ordering::Relaxed) != g { applog::log(&if g > 0 { format!("gaming mode: fullscreen app, {g} fps") } else { "gaming mode: off".into() }); }
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    }).expect("spawn automation");
+}
+
 // ---------------------------------------------------------------- engine loop + inputs
 fn engine_loop() {
     std::thread::Builder::new().name("engine".into()).spawn(|| {
@@ -195,7 +255,9 @@ fn engine_loop() {
             if let Some(f) = out.frame { if VISIBLE.load(Ordering::Relaxed) { emit("frame", f); } }
             if let Some(n) = out.needs { set_needs(n); }
             if diag.elapsed() >= Duration::from_secs(10) { diag = Instant::now(); write_diagnostics(); }
-            next += Duration::from_micros(1_000_000 / if out.idle { 4 } else { fps });
+            let g = GAMING_FPS.load(Ordering::Relaxed);
+            let fps = if out.idle { 4 } else if g > 0 { fps.min(g) } else { fps };
+            next += Duration::from_micros(1_000_000 / fps);
             let now = Instant::now();
             if next > now { std::thread::sleep(next - now); } else { next = now; }
         }
@@ -478,6 +540,8 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
             if has("offWhenAway") { update_blank(); }
             push_state(); ok
         }
+        "devices:report" => { shell_open(&format!("https://github.com/{}/issues/new?template=device-support.yml", updater::REPOSITORY)); ok }
+        "apps:running" => { let mut v: Vec<String> = automation::running_exes().into_iter().collect(); v.sort(); Ok(json!(v)) }
         "hotkeys:suspend" => { if data.as_bool().unwrap_or(false) { let _ = app().global_shortcut().unregister_all(); } else { register_hotkeys(); } push_state(); ok }
         "devices:rescan" => { connect(); ok }
         "hardware:scan" => { let s = core().engine.summary(); Ok(hardware::scan(&s)) }
@@ -574,6 +638,7 @@ fn main() {
             push_state();
             register_hotkeys();
             events::start(on_event);
+            automation_loop();
             applog::log(&format!("started {}", env!("CARGO_PKG_VERSION")));
             // Keep the sign-in entry pointing at this copy of the app (e.g. after moving from the 1.x build).
             if core().store.setting_bool("launchAtLogin") { std::thread::spawn(apply_login_item); }
@@ -588,10 +653,11 @@ fn main() {
                     if let Ok(r) = export_report() { let _ = std::fs::write(std::path::Path::new(&dir).join("export.json"), serde_json::to_string_pretty(&r).unwrap()); }
                     let views = std::env::var("SIRGB_VIEWS").unwrap_or("lighting,devices,profiles,hardware,settings".into());
                     for v in views.split(',') {
+                        let (v, scroll) = v.split_once('@').unwrap_or((v, "0"));
                         if let Some(w) = main_window() {
-                            let _ = w.eval(&format!("document.querySelector('.nav[data-view=\"{v}\"]').click()"));
+                            let _ = w.eval(&format!("document.querySelector('.nav[data-view=\"{v}\"]').click(); setTimeout(() => [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).forEach(e => e.scrollTop = {scroll}), 300)"));
                             std::thread::sleep(Duration::from_secs(if v == "hardware" { 12 } else { 3 }));
-                            if let Ok(h) = w.hwnd() { screen::capture_window(h.0 as isize, &std::path::Path::new(&dir).join(format!("view-{v}.bmp"))); }
+                            if let Ok(h) = w.hwnd() { screen::capture_window(h.0 as isize, &std::path::Path::new(&dir).join(format!("view-{v}{}.bmp", if scroll == "0" { String::new() } else { format!("-{scroll}") }))); }
                         }
                     }
                     quit();

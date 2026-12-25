@@ -111,6 +111,7 @@
     $('#importProfile').onclick = async () => { const n = await api.invoke('profiles:import'); if (n) toast(`Imported “${n}”`); };
     $('#scanHw').onclick = () => scanHardware(true);
     $('#exportHw').onclick = exportDevices;
+    $('#reportHw').onclick = reportDevice;
     document.querySelector('.titlebar').addEventListener('dblclick', e => { if (e.target.closest('.title-right,.profile-pill')) return; api.invoke('win:ctl', 'max'); });
   }
 
@@ -450,7 +451,8 @@
         <div class="kv bal"><label>White balance</label><div style="display:flex;flex-direction:column;gap:8px">
           ${['r', 'g', 'b'].map((c, i) => `<div class="slider-row"><input class="${c}" type="range" min="0" max="100" value="${cfg.balance[i]}" data-act="bal" data-i="${i}"><span>${c.toUpperCase()} ${cfg.balance[i]}%</span></div>`).join('')}</div></div>
         <div class="kv"><label>Direction</label><label class="switch"><input type="checkbox" data-act="reverse" ${cfg.reverse ? 'checked' : ''}><span></span><em>Reverse LED order</em></label></div>
-        <div class="kv"><label>Colour order</label><select class="input" data-act="order" style="width:120px">${['RGB', 'GRB', 'BRG', 'RBG', 'GBR', 'BGR'].map(o => `<option ${((S.st.settings.colorOrder || {})[d.key] || 'RGB') === o ? 'selected' : ''}>${o}</option>`).join('')}</select><small style="color:var(--text3);margin-left:10px">Change this if red shows as another colour</small></div>` : ''}
+        <div class="kv"><label>Colour order</label><select class="input" data-act="order" style="width:120px">${['RGB', 'GRB', 'BRG', 'RBG', 'GBR', 'BGR'].map(o => `<option ${((S.st.settings.colorOrder || {})[d.key] || 'RGB') === o ? 'selected' : ''}>${o}</option>`).join('')}</select><small style="color:var(--text3);margin-left:10px">Change this if red shows as another colour</small></div>
+        <div class="kv"><label>Update rate</label><select class="input" data-act="rate" style="width:120px">${[[0, 'Full'], [20, '20 fps'], [10, '10 fps'], [5, '5 fps'], [2, '2 fps']].map(([v, l]) => `<option value="${v}" ${+((S.st.settings.maxRate || {})[d.key] || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><small style="color:var(--text3);margin-left:10px">Lower uses less CPU; animations look less smooth</small></div>` : ''}
         <table class="zones-table"><tr><th>Zone</th><th>LEDs</th><th>Type</th></tr>
           ${d.zones.map(z => `<tr><td>${esc(z.name)}</td><td>${z.fixed
             ? `<input type="number" min="1" max="300" value="${z.count}" data-act="resize" data-fixed="1" data-zone="${esc(z.name)}"> <small style="color:var(--text3)">${z.virtual ? `custom · hardware has ${z.physical} <a href="#" data-act="zreset" data-zone="${esc(z.name)}">reset</a>` : 'hardware count'}</small>`
@@ -495,6 +497,7 @@
       patchD({ balance: bal });
     });
     const rv = $('[data-act=reverse]', card); if (rv) rv.onchange = () => patch({ reverse: rv.checked });
+    const rt = $('[data-act=rate]', card); if (rt) rt.onchange = () => { const m = Object.assign({}, S.st.settings.maxRate); if (+rt.value) m[d.key] = +rt.value; else delete m[d.key]; S.st.settings.maxRate = m; api.invoke('settings:set', { maxRate: m }); };
     const od = $('[data-act=order]', card); if (od) od.onchange = () => api.invoke('settings:set', { colorOrder: Object.assign({}, S.st.settings.colorOrder, { [d.key]: od.value }) });
     $$('[data-act=resize]', card).forEach(inp => inp.onchange = async () => {
       const v = Math.max(+inp.min, Math.min(+inp.max, Math.round(+inp.value || 0)));
@@ -610,6 +613,7 @@
       </div>
       <div class="sgroup"><h3>Performance</h3>
         <div class="srow"><div><b>Frame rate</b><small>Higher is smoother; lower uses less CPU and bus time</small></div><div class="ctl"><select class="input" data-s="fps" style="width:120px">${[15, 20, 30, 45, 60].map(f => `<option value="${f}" ${+s.fps === f ? 'selected' : ''}>${f} fps</option>`).join('')}</select></div></div>
+        <div class="srow"><div><b>Gaming mode</b><small>Lower the frame rate while a fullscreen game or video is in front</small></div><div class="ctl"><select class="input" data-s="gamingFps" style="width:120px">${[[0, 'Off'], [20, '20 fps'], [15, '15 fps'], [10, '10 fps'], [5, '5 fps']].map(([v, l]) => `<option value="${v}" ${+(s.gamingFps || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
         <div class="srow"><div><b>Accent color</b><small>Interface highlight color</small></div><div class="ctl"><div class="swatch" style="background:${s.accent};width:30px;height:30px"><input type="color" data-s="accent" value="${s.accent}"></div></div></div>
       </div>
       <div class="sgroup"><h3>Startup &amp; window</h3>
@@ -626,6 +630,16 @@
         <div class="hotkeys" id="keybinds"></div>
         <small class="muted" style="display:block;margin-top:10px">Click a shortcut, then press the new keys. Esc cancels, Backspace removes the shortcut.</small>
       </div>
+      <div class="sgroup"><h3>Automation</h3>
+        <div class="srow"><div><b>Game &amp; app profiles</b><small>Switch to a profile while an app is running, and back when it closes</small></div></div>
+        <div id="appRules" class="app-rules"></div>
+        <div class="row app-add"><input type="text" class="input" id="arExe" list="arApps" placeholder="game.exe" spellcheck="false"><datalist id="arApps"></datalist><select class="input" id="arProf">${S.st.profiles.map(n => `<option ${n === S.st.activeProfile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><button class="ghost small" id="arAdd">Add</button></div>
+        ${sw('scheduleOn', 'Schedule', 'Change the lighting every day between two times')}
+        <div class="srow"><div><b>Between</b><small>Times past midnight work too, e.g. 23:00 to 07:00</small></div><div class="ctl row"><input type="time" class="input" data-s="scheduleFrom" value="${esc(s.scheduleFrom || '23:00')}"><span class="muted">and</span><input type="time" class="input" data-s="scheduleTo" value="${esc(s.scheduleTo || '07:00')}"></div></div>
+        <div class="srow"><div><b>During that time</b><small>A game profile still takes over while its game runs</small></div><div class="ctl row"><select class="input" data-s="scheduleAction" style="width:150px">${[['dim', 'Dim to'], ['off', 'Lights off'], ['profile', 'Use profile']].map(([v, l]) => `<option value="${v}" ${(s.scheduleAction || 'dim') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          ${(s.scheduleAction || 'dim') === 'dim' ? `<select class="input" data-s="scheduleBrightness" style="width:90px">${[5, 10, 20, 30, 50, 70].map(v => `<option value="${v}" ${+(s.scheduleBrightness ?? 20) === v ? 'selected' : ''}>${v}%</option>`).join('')}</select>` : ''}
+          ${s.scheduleAction === 'profile' ? `<select class="input" data-s="scheduleProfile" style="width:150px">${S.st.profiles.map(n => `<option ${n === s.scheduleProfile ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div></div>
+      </div>
       <div class="sgroup"><h3>Updates</h3>
         ${sw('checkUpdates', 'Check for updates at startup', 'Looks for a newer release on GitHub a few seconds after the app starts')}
         <div class="srow"><div><b>Version ${esc(S.st.version || '')}</b><small id="updMsg">${updText()}</small><div class="upd-bar hidden" id="updBar"><span id="updFill"></span></div></div>
@@ -641,11 +655,19 @@
       const ev = el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : el.type === 'color' ? 'input' : 'change';
       el.addEventListener(ev, () => {
         let v = el.type === 'checkbox' ? el.checked : el.value;
-        if (key === 'port' || key === 'fps') v = +v;
+        if (key === 'port' || key === 'fps' || key === 'gamingFps' || key === 'scheduleBrightness') v = +v;
         if (key === 'accent') el.parentElement.style.background = v;
         api.invoke('settings:set', { [key]: v });
+        if (key === 'scheduleAction') { s.scheduleAction = v; renderSettings(); }
       });
     });
+    renderAppRules();
+    $('#arAdd').onclick = () => {
+      const exe = $('#arExe').value.trim(); if (!exe) return toast('Type the app\'s exe name, e.g. game.exe', 'error');
+      const rules = (S.st.settings.appProfiles || []).filter(x => x.exe.toLowerCase() !== exe.toLowerCase()).concat([{ exe, profile: $('#arProf').value }]);
+      S.st.settings.appProfiles = rules; api.invoke('settings:set', { appProfiles: rules }); $('#arExe').value = ''; renderAppRules();
+    };
+    api.invoke('apps:running').then(list => { const dl = $('#arApps'); if (dl) dl.innerHTML = list.map(n => `<option value="${esc(n)}">`).join(''); }).catch(() => {});
     renderKeybinds();
     $('#sReconnect').onclick = () => api.invoke('devices:rescan');
     $('#sFolder').onclick = () => api.invoke('config:folder');
@@ -653,6 +675,16 @@
     $('#updCheck').onclick = checkUpdates;
     $('#updInstall').onclick = installUpdate;
     showUpdate();
+  }
+
+  function renderAppRules() {
+    const box = $('#appRules'); if (!box) return;
+    const rules = S.st.settings.appProfiles || [];
+    box.innerHTML = rules.length ? rules.map((x, i) => `<div class="app-rule"><b>${esc(x.exe)}</b><span class="muted">→</span><span>${esc(x.profile)}${S.st.profiles.includes(x.profile) ? '' : ' <em class="muted">(profile missing)</em>'}</span><button class="ghost small" data-rm="${i}" title="Remove">✕</button></div>`).join('') : '<small class="muted">No app profiles yet. Pick a running app or type its exe name, choose a profile, then press Add.</small>';
+    $$('[data-rm]', box).forEach(b => b.onclick = () => {
+      const rules2 = rules.filter((_, i) => i !== +b.dataset.rm);
+      S.st.settings.appProfiles = rules2; api.invoke('settings:set', { appProfiles: rules2 }); renderAppRules();
+    });
   }
 
   // ---------------------------------------------------------------- updates
@@ -687,6 +719,14 @@
     try { const p = await api.invoke('devices:export'); if (p) toast(`Device list saved to ${p}`); }
     catch (e) { toast('Export failed: ' + e, 'error'); }
     b.disabled = false; b.textContent = t;
+  }
+  async function reportDevice() {
+    toast('Save the device list first, then attach it to the issue that opens');
+    let p = null;
+    try { p = await api.invoke('devices:export'); } catch (e) { return toast('Export failed: ' + e, 'error'); }
+    if (!p) return;
+    api.invoke('devices:report');
+    toast(`Attach ${p} to the GitHub issue`);
   }
   if (api.onUpdate) api.onUpdate(p => {
     const f = $('#updFill'); if (!f || !p.total) return;

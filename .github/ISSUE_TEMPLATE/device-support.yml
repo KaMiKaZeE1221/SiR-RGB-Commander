@@ -1,0 +1,35 @@
+name: Device support request
+description: Ask for support for an RGB device SiR RGB Commander does not control yet
+title: "Device support: <make and model>"
+labels: ["device support"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! In the app, open **Hardware** and press **Report a device…** (or **Export device list…**), then attach the saved JSON file below. It lists device IDs only: no serial numbers or PC name.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Make and exact model, e.g. "Corsair iCUE H150i Elite LCD"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type
+      options: [Motherboard, Graphics card, RAM, Keyboard, Mouse, Headset, Cooler / fan controller, LED strip / hub, Case, Power supply, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: export
+    attributes:
+      label: Device list
+      description: Drag the exported JSON file here.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Software the maker uses (Armoury Crate, iCUE, ...), how it is connected (USB, header, wireless), what lights up.

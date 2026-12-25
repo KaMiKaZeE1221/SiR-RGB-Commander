@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-alpha.2 - 2026-12-25
 
+### New
+
+- **Game & app profiles** (Settings → Automation): pick an app (the list suggests what is running) and a profile. While that app runs, the app switches to the profile, and switches back when it closes, unless you changed profile yourself in the meantime.
+- **Schedule** (Settings → Automation): every day between two times (past midnight works, e.g. 23:00 to 07:00), dim the lights to a set level, turn them off, or use a profile. A game profile still takes over while its game runs.
+- **Gaming mode** (Settings → Performance, off by default): lowers the frame rate (to 20, 15, 10 or 5 fps) while a fullscreen or borderless game or video is in front, so lighting takes less CPU while you play.
+- **Update rate per device** (Devices → each device): limit how often a device is updated (20, 10, 5 or 2 fps). Useful for the Creative AE-5, whose driver is slow: at 5 fps the whole app used about 5% of one core with animated effects on every device, against about 12% before.
+- **Report a device…** (Hardware): saves the device list, then opens a GitHub issue form to attach it to.
 - **No CPU use while the lights are off.** Effects used to keep being calculated 30 times a second with the lights off; now the app checks 4 times a second and stops audio and screen capture until the lights come back on.
 - **Lights off when away** (Settings → Startup & window, off by default): the lights turn off while the PC is locked, the display is off or the PC sleeps, and come back when you return. The saved on/off setting isn't changed.
 - **Reconnect automatically** (Settings → Hardware, on by default): when a supported device is plugged in or removed, or the PC wakes from sleep, the app rescans a few seconds later and re-applies the lighting, so Rescan is no longer needed. Windows tells the app about these events; nothing is polled.

@@ -275,3 +275,15 @@ select option { background: #141724; }
 /* update download progress */
 .upd-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); margin-top: 8px; overflow: hidden; width: 260px; }
 .upd-bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+
+/* automation: game & app profiles */
+.app-rules { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 10px; }
+.app-rule { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.app-rule b { font-weight: 600; }
+.app-rule button { margin-left: auto; }
+.app-add { margin-bottom: 12px; }
+.app-rules .muted, .app-rule .muted, .sgroup .ctl .muted { color: var(--text3); }
+.app-add #arExe { flex: 1; min-width: 0; }
+.app-add #arProf { width: 150px; }
+input[type=time].input { background: #0e1019; border: 1px solid var(--line2); border-radius: 8px; padding: 6px 8px; outline: none; color: var(--text); color-scheme: dark; font: inherit; width: 120px; }
+input[type=time].input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124, 92, 255, .18); }

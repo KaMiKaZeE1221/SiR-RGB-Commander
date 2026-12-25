@@ -2,7 +2,7 @@
   <h1>SiR RGB Commander</h1>
   <p><strong>One app for all the RGB lighting in your PC, with its own built-in drivers.</strong></p>
   <p>
-    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.1" src="https://img.shields.io/badge/version-1.0.0--alpha.1-8b5cf6?style=for-the-badge"></a>
+    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.2" src="https://img.shields.io/badge/version-1.0.0--alpha.2-8b5cf6?style=for-the-badge"></a>
     <a href="#requirements"><img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&amp;logo=windows"></a>
     <a href="./LICENSE.txt"><img alt="GNU GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-3DA639?style=for-the-badge"></a>
   </p>
@@ -32,11 +32,16 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | **Profiles** | Create, duplicate, rename, reorder, import and export profiles, and switch with hotkeys or the tray menu. |
 | **Audio and screen reactive** | Effects that follow system audio (any playback or recording device) or the colours on screen. |
 | **Global hotkeys** | Ctrl+Alt+L lights on/off, Ctrl+Alt+Up/Down brightness, Ctrl+Alt+Left/Right or 1–9 for profiles. All can be changed. |
+| **Game & app profiles** | Switch to a profile while a chosen game or app runs, and back when it closes. |
+| **Schedule** | Dim the lights, turn them off or use a profile between two times every day. |
+| **Lights off when away** | Lights go off while the PC is locked, the display is off or the PC sleeps. |
+| **Gaming mode** | Lower frame rate while a fullscreen game or video is in front. |
+| **Auto-reconnect** | Devices plugged in or removed, and wake from sleep, are picked up by themselves. |
 | **Tray app** | Launch at sign-in, start minimized, close or minimize to tray, and choose what the lights do when the app quits. |
 | **Hardware page** | Everything detected in the PC and whether its lighting can be controlled, plus a warning when other RGB software is running. |
 | **Export device list** | Save a JSON file of every USB, HID and PCI device with its IDs, so support for new hardware can be added. |
 | **In-app updates** | Checks GitHub for new releases and installs them from Settings. |
-| **Light on resources** | About 150 MB of memory in all and a 3.5 MB installer, instead of about 430 MB for the earlier Electron build. |
+| **Light on resources** | About 150 MB of memory in all and a 3.5 MB installer, instead of about 430 MB for the earlier Electron build. No CPU while the lights are off, and an update-rate limit for slow devices. |
 
 ## Supported hardware
 
@@ -59,8 +64,10 @@ RAM, CPU coolers and fans wired to a motherboard header are lit through that hea
 
 If a device isn't supported yet:
 
-1. Open **Hardware** and press **Export device list…**.
-2. Save the file and attach it to a [new issue](https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/issues/new) with the make and model of the device.
+1. Open **Hardware** and press **Report a device…**.
+2. Save the device list when asked. A GitHub issue form opens: fill in the make and model and drag the saved file into it.
+
+(**Export device list…** saves the same file without opening GitHub, or use the [issue form](https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/issues/new?template=device-support.yml) directly.)
 
 The file lists each device's vendor and product IDs, HID usage pages and interfaces, and names, plus your OS, motherboard, graphics card and memory models. It does **not** include serial numbers or your PC's name. It's plain JSON, so you can read it before sending.
 
@@ -82,9 +89,13 @@ The file lists each device's vendor and product IDs, HID usage pages and interfa
 
 ![Hardware](./Screenshots/hardware.png)
 
-**Settings.** Startup, tray, performance, hotkeys and updates.
+**Settings.** Startup, tray, performance, gaming mode, hotkeys and updates.
 
 ![Settings](./Screenshots/settings.png)
+
+**Automation.** Game and app profiles, and the daily schedule.
+
+![Automation](./Screenshots/automation.png)
 
 ## Requirements
 
@@ -96,7 +107,7 @@ The file lists each device's vendor and product IDs, HID usage pages and interfa
 
 Download `SiR-RGB-Commander-Setup-<version>.exe` from [Releases](https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases) and run it. Later versions can be installed from **Settings → Updates**: the app reads the release's `latest.yml`, downloads the installer, checks its size and SHA-512, and runs it.
 
-Profiles and settings are kept in `%APPDATA%\SiR RGB Commander\config.json`, and are left in place when the app is uninstalled. Close other RGB apps (Armoury Crate, iCUE, G HUB, SignalRGB, OpenRGB and the like) or turn off their lighting control, or they will fight over the same devices.
+Profiles and settings are kept in `%APPDATA%\SiR RGB Commander\config.json` (with a support log in `app.log`), and are left in place when the app is uninstalled. Close other RGB apps (Armoury Crate, iCUE, G HUB, SignalRGB, OpenRGB and the like) or turn off their lighting control, or they will fight over the same devices.
 
 ## Build from source
 
@@ -125,6 +136,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 | `rust/src/hardware.rs` | Hardware inventory, conflicting-app check and the device list export |
 | `rust/src/audio.rs`, `screen.rs` | WASAPI audio capture and analysis, screen colour sampling |
 | `rust/src/store.rs` | Settings and profiles |
+| `rust/src/automation.rs`, `events.rs` | Game profiles, schedule and gaming mode checks; lock, display, sleep and device-change notifications |
+| `rust/src/applog.rs` | Support log |
 | `rust/src/updater.rs` | GitHub release check, download and SHA-512 verification |
 | `rust/ui/` | The interface (HTML, CSS, JS) |
 | `installer/`, `scripts/` | NSIS installer and the build script that writes `latest.yml` |
