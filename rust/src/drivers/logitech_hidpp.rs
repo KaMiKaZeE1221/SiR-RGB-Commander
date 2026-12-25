@@ -1,6 +1,7 @@
 //! Logitech G devices that speak HID++ 2.0, wired or through a LIGHTSPEED receiver.
 //! 0x8070 "Color LED Effects" (G502 HERO, G403, G703, G903, G Pro ...) and
 //! 0x8071 "RGB Effects" (G502 X PLUS ...). Any Logitech device is probed, so unknown models with these features work too.
+//! The G633 / G635 / G733 / G935 headsets answer the same HID++ requests on their page FF43 (usage 0202) interface.
 
 use super::{hid_read, path_of, Ctx};
 use crate::device::{color_mode, flag, sleep_ms, Detected, Device, HwOpts, Info, Mode, Rgb, Zone};
@@ -14,8 +15,12 @@ const NAMES: &[(u16, &str)] = &[
     (0xC082, "G403 Wireless (wired)"), (0xC083, "G403 Prodigy"), (0xC087, "G703 (wired)"), (0xC090, "G703 HERO (wired)"),
     (0xC086, "G903 (wired)"), (0xC091, "G903 HERO (wired)"), (0xC084, "G203 Prodigy"), (0xC092, "G203 LIGHTSYNC"), (0xC085, "G Pro Gaming Mouse"), (0xC088, "G Pro Wireless (wired)"),
     (0xC095, "G502 X PLUS (wired)"), (0xC098, "G502 X LIGHTSPEED (wired)"), (0xC099, "G502 X (wired)"),
+    (0x0A5C, "G633 Gaming Headset"), (0x0A89, "G635 Gaming Headset"), (0x0AB5, "G733 Gaming Headset"), (0x0AFE, "G733 Gaming Headset"),
+    (0x0B1F, "G733 Gaming Headset"), (0x0A87, "G935 Gaming Headset"),
     (0xC080, "G303 Daedalus Apex"), (0xC08C, "G Pro HERO"), (0xC081, "G900 (wired)"), (0xC09D, "G203 LIGHTSYNC"),
 ];
+/// Headsets reached on their FF43 / 0202 HID++ interface.
+const HEADSETS: &[u16] = &[0x0A5C, 0x0A89, 0x0AB5, 0x0AFE, 0x0B1F, 0x0A87];
 const RECEIVERS: &[u16] = &[0xC539, 0xC53A, 0xC53F, 0xC541, 0xC545, 0xC547, 0xC54D, 0xC52B, 0xC532, 0xC548];
 
 const FX_OFF: i32 = 0x0000;
@@ -166,7 +171,8 @@ pub fn detect(ctx: &Ctx) -> Vec<Detected> {
     let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
     for d in ctx.hid.device_list() {
-        if d.vendor_id() != VID || d.usage_page() != 0xFF00 || d.usage() != 2 || !seen.insert(path_of(d)) { continue; }
+        let headset = HEADSETS.contains(&d.product_id()) && d.interface_number() == 3 && d.usage_page() == 0xFF43 && d.usage() == 0x0202;
+        if d.vendor_id() != VID || !(headset || (d.usage_page() == 0xFF00 && d.usage() == 2)) || !seen.insert(path_of(d)) { continue; }
         // these have their own driver in logitech_keyboards.rs
         if matches!(d.product_id(), 0xC336 | 0xC33F | 0xC232 | 0xC092 | 0xC09D | 0xC24A) { continue; }
         let known = NAMES.iter().find(|n| n.0 == d.product_id()).map(|n| n.1);

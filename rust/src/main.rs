@@ -176,7 +176,7 @@ fn schedule_rescan(delay: Duration, why: &str) {
 }
 
 /// Vendors of the devices the built-in drivers handle; other HID devices coming and going are ignored.
-const DRIVER_VIDS: [&str; 20] = ["VID_0B05", "VID_046D", "VID_264A", "VID_03F0", "VID_1B1C", "VID_0951", "VID_1E71", "VID_048D", "VID_0414", "VID_2516", "VID_0CF2", "VID_0416", "VID_26CE", "VID_16D2", "VID_16D5", "VID_3061", "VID_1532", "VID_1038", "VID_31E3", "VID_1E7D"];
+const DRIVER_VIDS: [&str; 23] = ["VID_0B05", "VID_046D", "VID_264A", "VID_03F0", "VID_1B1C", "VID_0951", "VID_1E71", "VID_048D", "VID_0414", "VID_2516", "VID_0CF2", "VID_0416", "VID_26CE", "VID_16D2", "VID_16D5", "VID_3061", "VID_1532", "VID_1038", "VID_31E3", "VID_1E7D", "VID_03EB", "VID_04D9", "VID_0C45"];
 
 fn on_event(e: events::Event) {
     use events::Event::*;

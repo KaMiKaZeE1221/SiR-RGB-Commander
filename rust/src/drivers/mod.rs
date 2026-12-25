@@ -37,6 +37,11 @@ pub mod lian_li_strimer;
 pub mod lian_li_ga2;
 pub mod corsair_hydro_platinum;
 pub mod amd_wraith_prism;
+pub mod razer_extra;
+pub mod corsair_void;
+pub mod hyperx_mics;
+pub mod ducky;
+pub mod patriot_viper_mouse;
 
 pub struct Ctx<'a> {
     pub hid: &'a HidApi,
@@ -85,6 +90,11 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("Lian Li Galahad II", lian_li_ga2::detect),
     ("Corsair Hydro Platinum", corsair_hydro_platinum::detect),
     ("AMD Wraith Prism", amd_wraith_prism::detect),
+    ("Razer headsets, Hanbo and ARGB", razer_extra::detect),
+    ("Corsair Void headsets", corsair_void::detect),
+    ("HyperX microphones", hyperx_mics::detect),
+    ("Ducky keyboards", ducky::detect),
+    ("Patriot Viper mouse", patriot_viper_mouse::detect),
 ];
 
 /// Motherboard model from the registry (used as the Aura controller's name).

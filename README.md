@@ -78,6 +78,15 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | HyperX Alloy Origins / 60 / 65 / Core, Alloy Elite 2, Origins 2 65, Eve 1800, Pulsefire Surge / FPS Pro / Core / Raid / Haste / Dart, Fury Ultra and Pulsefire Mat | USB HID | Untested |
 | Logitech G213, G815, G813 (per key), G203 LIGHTSYNC, G600 | USB HID | Untested |
 | Roccat Burst Core / Pro / Pro Air, Kone Pro / Pro Air / AIMO / XTD, Horde AIMO, Elo 7.1 | USB HID | Untested |
+| Razer Kraken 7.1 Chroma / V2 / Ultimate, Kraken V3 / V3 X / V3 HyperSense, Kraken Kitty V2 Pro / Black Edition V2, Kraken V4 and Kitty V3 Pro (wired and wireless) | USB HID | Untested |
+| Razer Chroma Addressable RGB Controller (6 channels) and Hanbo Chroma cooler | USB HID | Untested |
+| SteelSeries Arctis 5, Arctis Nova 3 and Siberia 350 headsets; Apex M750, Apex (OG) / Fnatic and Apex 350 keyboards | USB HID | Untested |
+| Wooting One / Two on V1 (legacy) firmware | USB HID | Untested |
+| Logitech G933, G633, G635, G733 and G935 headsets | USB HID | Untested |
+| Corsair Void Pro (USB and wireless) headsets | USB HID | Untested |
+| HyperX QuadCast S, DuoCast and QuadCast 2 S microphones | USB HID | Untested |
+| Ducky Shine 7, One 2 RGB and One 2 RGB TKL keyboards | USB HID | Untested |
+| Patriot Viper V550 mouse | USB HID | Untested |
 | WLED, WiZ, LIFX, Yeelight, Govee (LAN API) and Elgato Light Strip, found on the home network | Network | Untested |
 | Philips Hue (through the bridge) and Nanoleaf, after pairing in Settings | Network | Untested |
 | About 600 graphics cards: MSI (GeForce and other Radeon models), ASUS ROG Strix / TUF, Gigabyte / AORUS (RGB Fusion and Fusion 2), EVGA (RTX 20 and 30), Palit / Gainward, Colorful iGame and PNY, matched by exact card ID | GPU I2C (NVIDIA NVAPI / AMD ADL) | Untested |
