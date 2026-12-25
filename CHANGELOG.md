@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1-beta - unreleased
+
+- **Cooler Master devices** (built from the protocols documented by OpenRGB; untested, please report how they work): ARGB, Small ARGB, ARGB Gen 2 A1 / A1 V2 / A1 Mini and RGB LED controllers; MasterKeys Pro S / L, SK622, SK630, SK650, SK652, SK653, CK351, CK530, CK550, CK552, CK721, MK721 (also over the 2.4 GHz dongle), MK730 and MK750 keyboards; MM530, MM711, MM712, MM720 and MM730 mice and MP750 mats; Radeon RX 6000 / 6900 reference card lighting, GM27-FQS / GM34-CWQ monitors and the GD160 desk. The Hardware page warns when MasterPlus+ or MasterCTRL is running.
+
 ## 1.0.0-beta.1 - 2026-12-25
 
 First beta. This is the build that was briefly published as alpha.11.

@@ -6,6 +6,14 @@ use hidapi::{HidApi, HidDevice};
 
 pub mod asus_aura_keyboard;
 pub mod asus_aura_usb;
+pub mod coolermaster_argb;
+pub mod coolermaster_argb_gen2;
+pub mod coolermaster_gpu;
+pub mod coolermaster_keyboard;
+mod coolermaster_keyboard_tables;
+pub mod coolermaster_monitor;
+pub mod coolermaster_mouse;
+pub mod coolermaster_rgb;
 pub mod corsair_commander_core;
 pub mod corsair_lighting_node;
 pub mod creative_ae5;
@@ -35,6 +43,13 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("Corsair Lighting Node", corsair_lighting_node::detect),
     ("NZXT Hue 2", nzxt_hue2::detect),
     ("Gigabyte RGB Fusion 2", gigabyte_fusion2::detect),
+    ("Cooler Master ARGB", coolermaster_argb::detect),
+    ("Cooler Master ARGB Gen 2", coolermaster_argb_gen2::detect),
+    ("Cooler Master RGB", coolermaster_rgb::detect),
+    ("Cooler Master keyboard", coolermaster_keyboard::detect),
+    ("Cooler Master mouse / mat", coolermaster_mouse::detect),
+    ("Cooler Master GPU", coolermaster_gpu::detect),
+    ("Cooler Master monitor / desk", coolermaster_monitor::detect),
 ];
 
 /// Motherboard model from the registry (used as the Aura controller's name).
@@ -73,3 +88,8 @@ pub fn hid_write(dev: &HidDevice, bytes: &[u8], len: usize) {
     let _ = dev.write(&b);
 }
 pub fn path_of(info: &hidapi::DeviceInfo) -> String { info.path().to_string_lossy().into_owned() }
+/// True when a HID collection has this usage page / usage and sits on `iface`
+/// (Windows reports -1 for devices that have only one interface, which also matches).
+pub fn hid_match(d: &hidapi::DeviceInfo, iface: i32, page: u16, usage: u16) -> bool {
+    d.usage_page() == page && d.usage() == usage && (d.interface_number() == iface || d.interface_number() < 0)
+}

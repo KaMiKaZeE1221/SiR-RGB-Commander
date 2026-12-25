@@ -28,7 +28,7 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | **23 effects** | Static, Gradient, Segments, Breathing, Spectrum Cycle, Strobe, Rainbow Wave, Color Wave, Plasma, Aurora, Fire, Ocean, Starfield, Ripples, Comet, Marquee, Emergency, Heartbeat, Audio Spectrum, Beat Pulse, VU Meter, CPU Load and Screen Ambient. |
 | **One span or per zone** | Run one effect across every device as a single continuous strip, or give any zone its own effect, or turn it off. |
 | **Per-device control** | Software effects, the device's own hardware modes (speed, brightness, direction, colours), or leave it alone. Brightness, white balance, colour order and reverse for each device. Any zone can run its own effect, and Segments splits a zone into blocks of colour (for example half a fan red, half blue). |
-| **Addressable headers** | Set the LED count of ARGB headers and RGB channels (motherboard, AE-5, Corsair, NZXT, Gigabyte) to match the fans and strips plugged in. |
+| **Addressable headers** | Set the LED count of ARGB headers and RGB channels (motherboard, AE-5, Corsair, NZXT, Gigabyte, Cooler Master) to match the fans and strips plugged in. |
 | **Profiles** | Create, duplicate, rename, reorder, import and export profiles, and switch with hotkeys or the tray menu. |
 | **Audio and screen reactive** | Effects that follow system audio (any playback or recording device) or the colours on screen. |
 | **Global hotkeys** | Ctrl+Alt+L lights on/off, Ctrl+Alt+Up/Down brightness, Ctrl+Alt+Left/Right or 1–9 for profiles. All can be changed. |
@@ -61,6 +61,10 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | NZXT Hue 2, Hue 2 Ambient, Smart Device V2, RGB & Fan Controller, RGB Controller, Kraken X3 / 2024, NZXT motherboards | USB HID | Untested |
 | Gigabyte / AORUS motherboards with RGB Fusion 2 USB (IT8297, IT5702, IT5711, IT8950) and the GC-USB adapter: board LEDs and both ARGB headers | USB HID | Untested |
 | ASUS ROG Strix LC III cooler, ASUS Aura addressable controllers | USB HID | Untested |
+| Cooler Master ARGB controller, Small ARGB controller, ARGB Gen 2 A1 / A1 V2 / A1 Mini, RGB LED controller | USB HID | Untested |
+| Cooler Master keyboards: MasterKeys Pro S / Pro L, SK622, SK630, SK650, SK652, SK653, CK351, CK530 (V2), CK550 V1 / V2, CK552, CK721 (LINE), MK721, MK730, MK750 (keys driven as columns) | USB HID, CK721 / MK721 also over their 2.4 GHz dongle | Untested |
+| Cooler Master MM530, MM711, MM712, MM720, MM730 mice and MP750 mouse mats | USB HID | Untested |
+| Cooler Master lighting on AMD Radeon RX 6000 / 6900 reference cards, GM27-FQS / GM34-CWQ ARGB monitors, GD160 ARGB gaming desk | USB HID | Untested |
 
 RAM, CPU coolers and fans wired to a motherboard header are lit through that header. The Hardware page lists everything else it finds and says plainly when a device has RGB that can't be controlled from software yet.
 
