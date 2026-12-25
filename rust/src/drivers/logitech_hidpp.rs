@@ -14,6 +14,7 @@ const NAMES: &[(u16, &str)] = &[
     (0xC082, "G403 Wireless (wired)"), (0xC083, "G403 Prodigy"), (0xC087, "G703 (wired)"), (0xC090, "G703 HERO (wired)"),
     (0xC086, "G903 (wired)"), (0xC091, "G903 HERO (wired)"), (0xC084, "G203 Prodigy"), (0xC092, "G203 LIGHTSYNC"), (0xC085, "G Pro Gaming Mouse"), (0xC088, "G Pro Wireless (wired)"),
     (0xC095, "G502 X PLUS (wired)"), (0xC098, "G502 X LIGHTSPEED (wired)"), (0xC099, "G502 X (wired)"),
+    (0xC080, "G303 Daedalus Apex"), (0xC08C, "G Pro HERO"), (0xC081, "G900 (wired)"), (0xC09D, "G203 LIGHTSYNC"),
 ];
 const RECEIVERS: &[u16] = &[0xC539, 0xC53A, 0xC53F, 0xC541, 0xC545, 0xC547, 0xC54D, 0xC52B, 0xC532, 0xC548];
 

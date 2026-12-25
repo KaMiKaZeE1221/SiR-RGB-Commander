@@ -7,10 +7,13 @@ use hidapi::{HidApi, HidDevice};
 pub mod asus_aura_keyboard;
 pub mod asus_aura_usb;
 pub mod corsair_commander_core;
+pub mod corsair_lighting_node;
 pub mod creative_ae5;
+pub mod gigabyte_fusion2;
 pub mod hyperx_mkw100;
 pub mod logitech_hidpp;
 pub mod msi_gpu_amd;
+pub mod nzxt_hue2;
 pub mod thermaltake_psu;
 
 pub struct Ctx<'a> {
@@ -29,6 +32,9 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("HyperX keyboard", hyperx_mkw100::detect),
     ("ASUS Aura keyboard", asus_aura_keyboard::detect),
     ("Corsair Commander Core", corsair_commander_core::detect),
+    ("Corsair Lighting Node", corsair_lighting_node::detect),
+    ("NZXT Hue 2", nzxt_hue2::detect),
+    ("Gigabyte RGB Fusion 2", gigabyte_fusion2::detect),
 ];
 
 /// Motherboard model from the registry (used as the Aura controller's name).

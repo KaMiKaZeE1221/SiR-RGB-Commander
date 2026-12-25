@@ -2,7 +2,7 @@
   <h1>SiR RGB Commander</h1>
   <p><strong>One app for all the RGB lighting in your PC, with its own built-in drivers.</strong></p>
   <p>
-    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.4" src="https://img.shields.io/badge/version-1.0.0--alpha.4-8b5cf6?style=for-the-badge"></a>
+    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-alpha.5" src="https://img.shields.io/badge/version-1.0.0--alpha.5-8b5cf6?style=for-the-badge"></a>
     <a href="#requirements"><img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&amp;logo=windows"></a>
     <a href="./LICENSE.txt"><img alt="GNU GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-3DA639?style=for-the-badge"></a>
   </p>
@@ -28,7 +28,7 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | **22 effects** | Static, Gradient, Breathing, Spectrum Cycle, Strobe, Rainbow Wave, Color Wave, Plasma, Aurora, Fire, Ocean, Starfield, Ripples, Comet, Marquee, Emergency, Heartbeat, Audio Spectrum, Beat Pulse, VU Meter, CPU Load and Screen Ambient. |
 | **One span or per zone** | Run one effect across every device as a single continuous strip, or give any zone its own effect, or turn it off. |
 | **Per-device control** | Software effects, the device's own hardware modes (speed, brightness, direction, colours), or leave it alone. Brightness, white balance, colour order and reverse for each device. |
-| **Addressable headers** | Set the LED count of ARGB headers (motherboard, AE-5) to match the fans and strips plugged in. |
+| **Addressable headers** | Set the LED count of ARGB headers and RGB channels (motherboard, AE-5, Corsair, NZXT, Gigabyte) to match the fans and strips plugged in. |
 | **Profiles** | Create, duplicate, rename, reorder, import and export profiles, and switch with hotkeys or the tray menu. |
 | **Audio and screen reactive** | Effects that follow system audio (any playback or recording device) or the colours on screen. |
 | **Global hotkeys** | Ctrl+Alt+L lights on/off, Ctrl+Alt+Up/Down brightness, Ctrl+Alt+Left/Right or 1–9 for profiles. All can be changed. |
@@ -56,7 +56,11 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | Thermaltake Toughpower iRGB PLUS 1050W Platinum (fan ring) | USB HID | Tested |
 | HyperX Alloy MKW100 | USB HID | Tested |
 | ASUS ROG Strix Scope II 96 Wireless (USB cable) | USB HID | Untested |
-| Corsair Commander Core / Commander Core XT | USB HID | Untested |
+| Corsair Commander Core / Commander Core XT | USB HID | Works (tested by a user) |
+| Corsair Lighting Node Pro, Lighting Node Core, Commander Pro, LS100, LT100, 1000D, SPEC OMEGA | USB HID | Untested |
+| NZXT Hue 2, Hue 2 Ambient, Smart Device V2, RGB & Fan Controller, RGB Controller, Kraken X3 / 2024, NZXT motherboards | USB HID | Untested |
+| Gigabyte / AORUS motherboards with RGB Fusion 2 USB (IT8297, IT5702, IT5711, IT8950) and the GC-USB adapter: board LEDs and both ARGB headers | USB HID | Untested |
+| ASUS ROG Strix LC III cooler, ASUS Aura addressable controllers | USB HID | Untested |
 
 RAM, CPU coolers and fans wired to a motherboard header are lit through that header. The Hardware page lists everything else it finds and says plainly when a device has RGB that can't be controlled from software yet.
 

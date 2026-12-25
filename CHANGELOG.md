@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-alpha.5 - 2026-12-25
+
+- **Corsair Commander Core / Core XT flicker.** The last colours are now re-sent every 2 seconds instead of every 5 when nothing changes, so if another program briefly puts the controller back into its own lighting, it is corrected much sooner. Missing replies from the controller are written to the app log, which shows when another program is talking to it at the same time.
+- **No rescan loops.** If a device keeps dropping off and coming back, the app stops rescanning after 3 times in 2 minutes instead of re-initialising every controller each time.
+- **New devices** (built from the protocols documented by OpenRGB; untested, please report how they work):
+  - Corsair Lighting Node Pro, Lighting Node Core, Commander Pro, LS100, LT100, 1000D Obsidian and SPEC OMEGA RGB. Set each channel's LED count on the Devices page.
+  - NZXT Hue 2, Hue 2 Ambient, Smart Device V2, RGB & Fan Controller, RGB Controller, Kraken X3 and Kraken 2024, and NZXT motherboards. LED counts are read from the accessories plugged in.
+  - Gigabyte and AORUS motherboards with RGB Fusion 2 USB, and the GC-USB adapter: board LEDs and both addressable headers.
+  - ASUS ROG Strix LC III cooler, and more Logitech mice (G303, G Pro HERO, G900, newer G203).
+- **Hardware page** now warns when NZXT CAM, Gigabyte RGB Fusion / Control Center, HWiNFO or Fan Control are running, and lists the new devices as supported.
+
 ## 1.0.0-alpha.4 - 2026-12-25
 
 - **Effects keep their settings.** Each profile now remembers the settings of every effect you have used, for all synced zones and for each zone on its own. Switch to another effect and back, and your colours, speed and other settings are restored instead of reset. Reset still returns an effect to its defaults.

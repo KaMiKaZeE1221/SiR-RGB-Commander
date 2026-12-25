@@ -142,6 +142,19 @@ fn update_blank() {
 /// Rescans shortly after a supported device is plugged in or removed, or after the PC wakes up.
 fn schedule_rescan(delay: Duration, why: &str) {
     if !core().store.setting_bool("autoReconnect") || RESCAN_PENDING.swap(true, Ordering::SeqCst) { return; }
+    // A device that keeps dropping off and coming back (or that resets when it is set up) must not cause a
+    // rescan loop: each rescan re-initialises every controller, which shows as a flicker.
+    if why.starts_with("device") {
+        static RECENT: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+        let mut r = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        r.retain(|t| t.elapsed() < Duration::from_secs(120));
+        if r.len() >= 3 {
+            RESCAN_PENDING.store(false, Ordering::SeqCst);
+            applog::log(&format!("rescan skipped ({why}): 3 device rescans in the last 2 minutes"));
+            return;
+        }
+        r.push(Instant::now());
+    }
     applog::log(&format!("rescan scheduled: {why}"));
     std::thread::spawn(move || {
         std::thread::sleep(delay);
@@ -151,7 +164,7 @@ fn schedule_rescan(delay: Duration, why: &str) {
 }
 
 /// Vendors of the devices the built-in drivers handle; other HID devices coming and going are ignored.
-const DRIVER_VIDS: [&str; 6] = ["VID_0B05", "VID_046D", "VID_264A", "VID_03F0", "VID_1B1C", "VID_0951"];
+const DRIVER_VIDS: [&str; 9] = ["VID_0B05", "VID_046D", "VID_264A", "VID_03F0", "VID_1B1C", "VID_0951", "VID_1E71", "VID_048D", "VID_0414"];
 
 fn on_event(e: events::Event) {
     use events::Event::*;
