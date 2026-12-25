@@ -89,7 +89,7 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | Patriot Viper V550 mouse | USB HID | Untested |
 | WLED, WiZ, LIFX, Yeelight, Govee (LAN API) and Elgato Light Strip, found on the home network | Network | Untested |
 | Philips Hue (through the bridge) and Nanoleaf, after pairing in Settings | Network | Untested |
-| About 600 graphics cards: MSI (GeForce and other Radeon models), ASUS ROG Strix / TUF, Gigabyte / AORUS (RGB Fusion and Fusion 2), EVGA (RTX 20 and 30), Palit / Gainward, Colorful iGame and PNY, matched by exact card ID | GPU I2C (NVIDIA NVAPI / AMD ADL) | Untested |
+| About 750 graphics cards: MSI (GeForce and other Radeon models), ASUS ROG Strix / TUF, Gigabyte / AORUS (RGB Fusion, Fusion 2 and RTX 50 / RX 9000 Fusion 2), EVGA (GTX 10, RTX 20 and 30), Palit / Gainward, Colorful iGame, PNY (including ARGB Epic-X), Zotac (RTX 20 to 50), Galax / KFA2, Sapphire Nitro+ / Pure / Toxic, PowerColor Red Devil and Manli, matched by exact card ID | GPU I2C (NVIDIA NVAPI / AMD ADL) | Untested |
 
 RAM, CPU coolers and fans wired to a motherboard header are lit through that header. The Hardware page lists everything else it finds and says plainly when a device has RGB that can't be controlled from software yet.
 
