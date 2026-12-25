@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1-beta - unreleased
+
+- **More devices** (written from OpenRGB's published protocol details, not yet tested on real hardware): Corsair iCUE LINK System Hub, Corsair Hydro Platinum / Pro XT / Elite RGB coolers, Lian Li Uni Hub SL / AL / SL V2 / AL V2 / SL Infinity, Strimer L Connect and Galahad II Trinity, Thermaltake Riing / Riing Quad / Riing Trio, NZXT Kraken X42-X72 and M22, AMD Wraith Prism, ASRock Polychrome USB, Cooler Master Small ARGB, and Nollie ARGB controllers. Their makers' apps are added to the list of programs that can get in the way.
+
 ## 1.0.0-beta.1 - 2026-12-25
 
 First beta. This is the build that was briefly published as alpha.11.

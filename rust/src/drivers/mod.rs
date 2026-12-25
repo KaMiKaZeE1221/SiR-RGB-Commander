@@ -15,6 +15,17 @@ pub mod logitech_hidpp;
 pub mod msi_gpu_amd;
 pub mod nzxt_hue2;
 pub mod thermaltake_psu;
+pub mod corsair_icue_link;
+pub mod nollie;
+pub mod coolermaster_small_argb;
+pub mod asrock_polychrome_usb;
+pub mod thermaltake_riing;
+pub mod nzxt_kraken_x2;
+pub mod lian_li_uni_hub;
+pub mod lian_li_strimer;
+pub mod lian_li_ga2;
+pub mod corsair_hydro_platinum;
+pub mod amd_wraith_prism;
 
 pub struct Ctx<'a> {
     pub hid: &'a HidApi,
@@ -35,6 +46,17 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("Corsair Lighting Node", corsair_lighting_node::detect),
     ("NZXT Hue 2", nzxt_hue2::detect),
     ("Gigabyte RGB Fusion 2", gigabyte_fusion2::detect),
+    ("Corsair iCUE LINK", corsair_icue_link::detect),
+    ("Nollie", nollie::detect),
+    ("Cooler Master Small ARGB", coolermaster_small_argb::detect),
+    ("ASRock Polychrome USB", asrock_polychrome_usb::detect),
+    ("Thermaltake Riing", thermaltake_riing::detect),
+    ("NZXT Kraken X2", nzxt_kraken_x2::detect),
+    ("Lian Li Uni Hub", lian_li_uni_hub::detect),
+    ("Lian Li Strimer", lian_li_strimer::detect),
+    ("Lian Li Galahad II", lian_li_ga2::detect),
+    ("Corsair Hydro Platinum", corsair_hydro_platinum::detect),
+    ("AMD Wraith Prism", amd_wraith_prism::detect),
 ];
 
 /// Motherboard model from the registry (used as the Aura controller's name).
@@ -73,3 +95,18 @@ pub fn hid_write(dev: &HidDevice, bytes: &[u8], len: usize) {
     let _ = dev.write(&b);
 }
 pub fn path_of(info: &hidapi::DeviceInfo) -> String { info.path().to_string_lossy().into_owned() }
+
+/// HID interfaces of one vendor's products, one entry per path. `iface` / `page` of None match any.
+pub fn hid_find<'a>(ctx: &'a Ctx, vid: u16, pids: &[u16], iface: Option<i32>, page: Option<u16>) -> Vec<&'a hidapi::DeviceInfo> {
+    let mut seen = std::collections::HashSet::new();
+    ctx.hid.device_list()
+        .filter(|d| d.vendor_id() == vid && (pids.is_empty() || pids.contains(&d.product_id())))
+        .filter(|d| iface.map_or(true, |i| d.interface_number() == i) && page.map_or(true, |p| d.usage_page() == p))
+        .filter(|d| seen.insert(path_of(d)))
+        .collect()
+}
+/// Writes report id 0 plus `bytes`, padded to `len` bytes in all, then reads the reply (empty if none).
+pub fn hid_xfer(dev: &HidDevice, bytes: &[u8], len: usize, read_ms: i32) -> Vec<u8> {
+    hid_write(dev, &[&[0u8][..], bytes].concat(), len);
+    if read_ms >= 0 { hid_read(dev, read_ms) } else { vec![] }
+}

@@ -61,6 +61,15 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | NZXT Hue 2, Hue 2 Ambient, Smart Device V2, RGB & Fan Controller, RGB Controller, Kraken X3 / 2024, NZXT motherboards | USB HID | Untested |
 | Gigabyte / AORUS motherboards with RGB Fusion 2 USB (IT8297, IT5702, IT5711, IT8950) and the GC-USB adapter: board LEDs and both ARGB headers | USB HID | Untested |
 | ASUS ROG Strix LC III cooler, ASUS Aura addressable controllers | USB HID | Untested |
+| Corsair iCUE LINK System Hub (QX / LX / RX fans, H-series and TITAN AIOs, XC7 / XD5 / XD6 / XG3 / XG7 water cooling, 5000T / 9000D cases) | USB HID | Untested |
+| Corsair Hydro H100i / H115i Platinum (SE), H60i / H100i / H115i / H150i Pro XT, H100i / H115i / H150i Elite RGB | USB HID | Untested |
+| Lian Li Uni Hub SL, AL, SL V2, AL V2, SL Infinity; Strimer L Connect; Galahad II Trinity / Trinity Performance | USB HID | Untested |
+| Thermaltake Riing, Riing Quad and Riing Trio fan controllers | USB HID | Untested |
+| NZXT Kraken X42 / X52 / X62 / X72 and M22 | USB HID | Untested |
+| AMD Wraith Prism | USB HID | Untested |
+| ASRock Polychrome USB motherboards and the DeskMini LED strip | USB HID | Untested |
+| Cooler Master Small ARGB controller | USB HID | Untested |
+| Nollie 1 / 8 / 16 / 32-channel ARGB controllers and Prism8 | USB HID | Untested |
 
 RAM, CPU coolers and fans wired to a motherboard header are lit through that header. The Hardware page lists everything else it finds and says plainly when a device has RGB that can't be controlled from software yet.
 
