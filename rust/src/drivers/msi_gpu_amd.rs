@@ -68,10 +68,10 @@ fn adl() -> Option<&'static Adl> {
     }).as_ref()
 }
 
-/// The card shows one colour on all its LEDs, and its firmware fades a little each time it gets a new colour, so a
-/// fast stream of colours looks stepped. Colours are eased towards each new frame (about 0.4 s to settle), and the
-/// Devices page update rate sets how often a colour is written, so the card's own fades can join up.
-const EASE_SECS: f32 = 0.4;
+/// The card shows one colour on all its LEDs. Writing red, green and blue as three separate register writes makes the
+/// card show each step on its own, which looks stepped; one 3-byte block write at 0x30 (tested on an RX 6800 XT
+/// Gaming X Trio) gives smooth fades. Colours are still eased a little between frames so slow rates stay smooth.
+const EASE_SECS: f32 = 0.12;
 
 struct MsiGpu { adl: &'static Adl, adapter: i32, info: Info, direct: bool, last: Option<Rgb>, target: Option<Rgb>, cur: [f32; 3], at: std::time::Instant, every: std::time::Duration, wrote: std::time::Instant }
 
@@ -83,6 +83,8 @@ impl MsiGpu {
     fn read(&self, reg: u8) -> i32 { let mut b = [0u8]; if self.xfer(1, reg, &mut b) { b[0] as i32 } else { -1 } }
     fn write(&self, reg: u8, val: u8) { let mut b = [reg, val]; self.xfer(2, 0, &mut b); }
     fn rgb(&self, base: u8, c: Rgb) { self.write(base, c[0]); self.write(base + 1, c[1]); self.write(base + 2, c[2]); }
+    /// R, G and B in one I2C transaction (registers base, base+1, base+2).
+    fn rgb_block(&self, base: u8, c: Rgb) -> bool { let mut b = [base, c[0], c[1], c[2]]; self.xfer(2, 0, &mut b) }
     fn step(&mut self) {
         let Some(t) = self.target else { return };
         let dt = self.at.elapsed().as_secs_f32().min(0.5);
@@ -96,8 +98,7 @@ impl MsiGpu {
         let c = [self.cur[0].round() as u8, self.cur[1].round() as u8, self.cur[2].round() as u8];
         if self.last == Some(c) || self.wrote.elapsed() < self.every { return; }
         self.wrote = std::time::Instant::now();
-        self.write(R_UNKNOWN, 0);
-        self.rgb(R1, c);
+        if !self.rgb_block(R1, c) { self.write(R_UNKNOWN, 0); self.rgb(R1, c); }
         self.last = Some(c);
     }
 }
@@ -105,7 +106,7 @@ impl MsiGpu {
 impl Device for MsiGpu {
     fn info(&self) -> &Info { &self.info }
     fn info_mut(&mut self) -> &mut Info { &mut self.info }
-    fn set_direct(&mut self) { self.write(R_BRIGHT, (5 * BRIGHT_MULT) as u8); self.write(R_MODE, 0x13); self.direct = true; self.last = None; self.target = None; }
+    fn set_direct(&mut self) { self.write(R_UNKNOWN, 0); self.write(R_BRIGHT, (5 * BRIGHT_MULT) as u8); self.write(R_MODE, 0x13); self.direct = true; self.last = None; self.target = None; }
     fn set_colors(&mut self, colors: &[Rgb]) {
         if !self.direct { self.set_direct(); }
         let c = colors.first().copied().unwrap_or([0, 0, 0]);
@@ -161,8 +162,7 @@ pub fn detect(_ctx: &Ctx) -> Vec<Detected> {
                 name: (*name).into(), vendor: "MSI".into(), kind: "GPU".into(), description: "MSI GPU RGB controller over AMD ADL I2C".into(),
                 location: format!("I2C: AMD ADL adapter {}, address 0x68", a.adapter_index),
                 zones: vec![Zone::fixed("GPU", 0, 1)], modes,
-                // In static mode this controller refreshes its LEDs only in bursts, seconds apart, so animated
-                // software effects use the matching built-in animation (hw_assist).
+                // Effects with a matching built-in animation (breathing, rainbow, strobe ...) use it (hw_assist).
                 min_frame_ms: 33, hw_assist: true, ..Default::default()
             },
         };
@@ -170,4 +170,87 @@ pub fn detect(_ctx: &Ctx) -> Vec<Detected> {
         out.push(Detected::Ok(Box::new(g)));
     }
     out
+}
+
+/// Manual test on real hardware, watched by a person: `cargo test --release -- --ignored gpu_lab --nocapture`.
+/// Each test starts with N blinks (N = test number), then about 10 s of a slow red → blue → green → red fade.
+#[cfg(test)]
+mod lab {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn gpu() -> MsiGpu {
+        let adl = adl().expect("ADL");
+        let (mut num, mut list) = (0i32, std::ptr::null_mut::<AdapterInfoX2>());
+        unsafe { (adl.info)(adl.ctx as *mut c_void, -1, &mut num, &mut list) };
+        let adapters = unsafe { std::slice::from_raw_parts(list, num as usize) };
+        let a = adapters.iter().find(|a| { let p = cstr(&a.pnp).to_uppercase(); p.contains("VEN_1002") && p.contains("1462") }).expect("MSI AMD GPU");
+        MsiGpu { adl, adapter: a.adapter_index, direct: false, last: None, target: None, cur: [0.0; 3], at: Instant::now(), every: Duration::from_millis(33), wrote: Instant::now(), info: Info::default() }
+    }
+    fn colour_at(t: f32) -> Rgb {
+        let keys = [[255.0, 0.0, 0.0], [0.0, 0.0, 255.0], [0.0, 255.0, 0.0], [255.0, 0.0, 0.0]];
+        let x = (t / 10.0).fract() * 3.0;
+        let i = x.floor() as usize; let f = x - i as f32;
+        let (a, b) = (keys[i], keys[i + 1]);
+        [(a[0] + (b[0] - a[0]) * f) as u8, (a[1] + (b[1] - a[1]) * f) as u8, (a[2] + (b[2] - a[2]) * f) as u8]
+    }
+    fn blinks(g: &MsiGpu, n: usize) {
+        g.write(R_BRIGHT, 100);
+        for _ in 0..n {
+            g.write(R_UNKNOWN, 0); g.rgb(R1, [255, 255, 255]); g.write(R_MODE, 0x13);
+            std::thread::sleep(Duration::from_millis(350));
+            g.write(R_MODE, 0x01);
+            std::thread::sleep(Duration::from_millis(350));
+        }
+        std::thread::sleep(Duration::from_millis(1200));
+    }
+    fn stream(g: &MsiGpu, fps: u64, secs: f32, f: &dyn Fn(&MsiGpu, Rgb)) -> (u32, u32) {
+        g.write(R_BRIGHT, 100); g.write(R_MODE, 0x13);
+        let t0 = Instant::now(); let (mut n, mut bad) = (0u32, 0u32);
+        while t0.elapsed().as_secs_f32() < secs {
+            let c = colour_at(t0.elapsed().as_secs_f32());
+            f(g, c);
+            n += 1;
+            if g.read(R1) != c[0] as i32 { bad += 1; }
+            std::thread::sleep(Duration::from_millis(1000 / fps));
+        }
+        (n, bad)
+    }
+
+    #[test]
+    #[ignore]
+    fn gpu_lab() {
+        let g = gpu();
+        let log = |s: &str| println!("{:>8.1}s  {s}", 0.0);
+        let _ = log;
+        let start = Instant::now();
+        let say = |s: String| println!("[{:5.1}s] {s}", start.elapsed().as_secs_f32());
+        say(format!("mode register now: {:#04X}", g.read(R_MODE)));
+
+        let tests: Vec<(&str, u64, Box<dyn Fn(&MsiGpu, Rgb)>)> = vec![
+            ("1: static, 26=0 then R,G,B each frame, 30 fps (current way)", 30, Box::new(|g, c| { g.write(R_UNKNOWN, 0); g.rgb(R1, c); })),
+            ("2: static, R,G,B only (no 26), 30 fps", 30, Box::new(|g, c| { g.rgb(R1, c); })),
+            ("3: static, one 3-byte block write at 0x30, 30 fps", 30, Box::new(|g, c| { let mut b = [R1, c[0], c[1], c[2]]; g.xfer(2, 0, &mut b); })),
+            ("4: static, colours then mode 13 again, 30 fps", 30, Box::new(|g, c| { g.write(R_UNKNOWN, 0); g.rgb(R1, c); g.write(R_MODE, 0x13); })),
+            ("5: static, current way, 60 fps", 60, Box::new(|g, c| { g.write(R_UNKNOWN, 0); g.rgb(R1, c); })),
+        ];
+        for (i, (name, fps, f)) in tests.iter().enumerate() {
+            blinks(&g, i + 1);
+            say(format!("start {name}"));
+            let t = Instant::now();
+            let (n, bad) = stream(&g, *fps, 10.0, f.as_ref());
+            say(format!("  {n} frames, {bad} read back different, {:.1} ms per frame", t.elapsed().as_secs_f64() * 1000.0 / n as f64));
+        }
+        // 6 and 7: the card's own two-colour fade, red ↔ blue
+        for (i, speed) in [(6usize, 0x02u8), (7, 0x04)] {
+            blinks(&g, i);
+            say(format!("start {i}: built-in Fade In red/blue, speed {speed:#04X}"));
+            g.write(R_UNKNOWN, 0); g.rgb(R2, [255, 0, 0]); g.rgb(R3, [0, 0, 255]); g.write(R_BRIGHT, 100); g.write(R_SPEED, speed); g.write(R_MODE, 0x14);
+            std::thread::sleep(Duration::from_secs(10));
+        }
+        blinks(&g, 8);
+        say("start 8: built-in Rainbow (for comparison), then left on".into());
+        g.write(R_BRIGHT, 100); g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08);
+        say("done".into());
+    }
 }

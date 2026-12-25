@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.9 - 2026-12-25
+
+- **Smooth GPU colours, properly fixed.** Hardware tests on an MSI RX 6800 XT Gaming X Trio showed that the card displays red, green and blue separately when they are written one after another, which made fades look stepped. The colour is now sent in a single write, and Aurora and every other effect fade smoothly on the card, like its built-in rainbow.
+
 ## 1.0.0-alpha.8 - 2026-12-25
 
 - **GPU update rate controls the fades.** The MSI GPU fades a little on its own each time it gets a new colour, so a fast stream of colours looked stepped. Its Update rate on the Devices page now sets how often a colour is written (new 3 fps and 1 fps choices), so the card's own fades can join into one smooth transition.
