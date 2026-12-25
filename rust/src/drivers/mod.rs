@@ -15,6 +15,15 @@ pub mod logitech_hidpp;
 pub mod msi_gpu_amd;
 pub mod nzxt_hue2;
 pub mod thermaltake_psu;
+pub mod roccat;
+pub mod logitech_keyboards;
+pub mod hyperx_mice;
+pub mod hyperx_keyboards;
+pub mod corsair_peripheral_v2;
+pub mod wooting;
+pub mod steelseries;
+pub mod hid_lamparray;
+pub mod razer;
 pub mod corsair_icue_link;
 pub mod nollie;
 pub mod coolermaster_small_argb;
@@ -46,6 +55,15 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("Corsair Lighting Node", corsair_lighting_node::detect),
     ("NZXT Hue 2", nzxt_hue2::detect),
     ("Gigabyte RGB Fusion 2", gigabyte_fusion2::detect),
+    ("Roccat", roccat::detect),
+    ("Logitech keyboards and mice", logitech_keyboards::detect),
+    ("HyperX mice and mats", hyperx_mice::detect),
+    ("HyperX keyboards", hyperx_keyboards::detect),
+    ("Corsair keyboards and mice", corsair_peripheral_v2::detect),
+    ("Wooting", wooting::detect),
+    ("SteelSeries", steelseries::detect),
+    ("Windows Dynamic Lighting", hid_lamparray::detect),
+    ("Razer", razer::detect),
     ("Corsair iCUE LINK", corsair_icue_link::detect),
     ("Nollie", nollie::detect),
     ("Cooler Master Small ARGB", coolermaster_small_argb::detect),

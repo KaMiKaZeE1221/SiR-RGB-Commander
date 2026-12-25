@@ -167,6 +167,8 @@ pub fn detect(ctx: &Ctx) -> Vec<Detected> {
     let mut seen = std::collections::HashSet::new();
     for d in ctx.hid.device_list() {
         if d.vendor_id() != VID || d.usage_page() != 0xFF00 || d.usage() != 2 || !seen.insert(path_of(d)) { continue; }
+        // these have their own driver in logitech_keyboards.rs
+        if matches!(d.product_id(), 0xC336 | 0xC33F | 0xC232 | 0xC092 | 0xC09D | 0xC24A) { continue; }
         let known = NAMES.iter().find(|n| n.0 == d.product_id()).map(|n| n.1);
         let dev = match ctx.hid.open_path(d.path()) { Ok(h) => Arc::new(Mutex::new(h)), Err(e) => { if let Some(n) = known { out.push(Detected::Err(format!("{n}: {e}"))); } continue; } };
         let receiver = RECEIVERS.contains(&d.product_id());

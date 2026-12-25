@@ -70,6 +70,14 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | ASRock Polychrome USB motherboards and the DeskMini LED strip | USB HID | Untested |
 | Cooler Master Small ARGB controller | USB HID | Untested |
 | Nollie 1 / 8 / 16 / 32-channel ARGB controllers and Prism8 | USB HID | Untested |
+| Razer Chroma keyboards, mice, mousemats, headsets, keypads and accessories (186 models, wired or USB) | USB HID | Untested |
+| Any device that supports Windows Dynamic Lighting (HID LampArray) | USB HID | Untested |
+| SteelSeries Apex keyboards, Rival / Sensei / Aerox mice (wired and wireless), QcK Prism mousemats | USB HID | Untested |
+| Wooting One, Two, Two HE, 60HE, 80HE, UwU | USB HID | Untested |
+| Corsair K55 Pro to K100 keyboards, Katar / Dark Core SE / Ironclaw / M55 / M65 Ultra / M75 / Scimitar Elite mice, MM700 mousemats, Slipstream receivers | USB HID | Untested |
+| HyperX Alloy Origins / 60 / 65 / Core, Alloy Elite 2, Origins 2 65, Eve 1800, Pulsefire Surge / FPS Pro / Core / Raid / Haste / Dart, Fury Ultra and Pulsefire Mat | USB HID | Untested |
+| Logitech G213, G815, G813 (per key), G203 LIGHTSYNC, G600 | USB HID | Untested |
+| Roccat Burst Core / Pro / Pro Air, Kone Pro / Pro Air / AIMO / XTD, Horde AIMO, Elo 7.1 | USB HID | Untested |
 
 RAM, CPU coolers and fans wired to a motherboard header are lit through that header. The Hardware page lists everything else it finds and says plainly when a device has RGB that can't be controlled from software yet.
 

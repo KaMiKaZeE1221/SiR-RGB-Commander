@@ -3,6 +3,9 @@
 ## 1.0.1-beta - unreleased
 
 - **More devices** (written from OpenRGB's published protocol details, not yet tested on real hardware): Corsair iCUE LINK System Hub, Corsair Hydro Platinum / Pro XT / Elite RGB coolers, Lian Li Uni Hub SL / AL / SL V2 / AL V2 / SL Infinity, Strimer L Connect and Galahad II Trinity, Thermaltake Riing / Riing Quad / Riing Trio, NZXT Kraken X42-X72 and M22, AMD Wraith Prism, ASRock Polychrome USB, Cooler Master Small ARGB, and Nollie ARGB controllers. Their makers' apps are added to the list of programs that can get in the way.
+- **Keyboards, mice, mousemats and headsets** (also from OpenRGB's protocol details, untested): Razer Chroma (186 models), SteelSeries Apex, Rival, Sensei, Aerox and QcK Prism, Wooting, Corsair keyboards, mice and MM700 (including Slipstream wireless), HyperX keyboards, Pulsefire mice and mats, Logitech G213, G815 / G813 per key, G203 LIGHTSYNC and G600, and Roccat Burst, Kone, Horde AIMO and Elo 7.1. Keyboards show as one strip of keys from left to right, so sweeping effects cross the board.
+- **Windows Dynamic Lighting devices.** Any keyboard, mouse or light that supports Windows Dynamic Lighting (HID LampArray) is now picked up, even from makers the app has no driver for.
+- Wootility, Razer Synapse 4 and Roccat Swarm are added to the programs that can get in the way.
 
 ## 1.0.0-beta.1 - 2026-12-25
 
