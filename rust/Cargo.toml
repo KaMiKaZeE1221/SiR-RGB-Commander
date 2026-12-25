@@ -1,6 +1,6 @@
 [package]
 name = "sir-rgb-commander"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 description = "SiR RGB Commander - unified RGB lighting control"
 authors = ["SiR_KaMiKaZeE"]
 edition = "2021"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.7 - 2026-12-25
+
+- **Smooth colour changes on the GPU.** The MSI GPU has a single LED, so streamed effects jumped from colour to colour on it. Its colour now eases towards each new frame (about 0.4 s to settle), giving slow fades like its built-in modes, for Aurora and every other streamed effect.
+
 ## 1.0.0-alpha.6 - 2026-12-25
 
 - **GPU effects fixed.** Aurora, Fire, Ocean, Color Wave, moving Gradient, Comet, Starfield, Ripples and Marquee were shown on the MSI GPU with its built-in two-colour "Fade In" animation, which could stay stuck on the first colour (for example green with Aurora). These effects now stream the real colours to the GPU, the same as every other device. Breathing, Spectrum / Rainbow, Strobe, Heartbeat and Emergency still use the GPU's matching built-in animations.

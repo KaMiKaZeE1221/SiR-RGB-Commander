@@ -119,6 +119,9 @@ pub trait Device: Send {
     }
     /// Called about once a second (keep-alive for controllers that time out).
     fn idle(&mut self) {}
+    /// True while the device is still fading towards its last colours; it then gets tick() about every frame.
+    fn easing(&self) -> bool { false }
+    fn tick(&mut self) {}
     fn close(&mut self) {}
 }
 
@@ -174,6 +177,7 @@ fn run(mut devices: Vec<Box<dyn Device>>, rx: Receiver<Msg>, stats: std::sync::A
             let due = last[*i].map(|t| t + Duration::from_millis(devices[*i].info().min_frame_ms)).unwrap_or(now);
             wait = wait.min(due.saturating_duration_since(now));
         }
+        if devices.iter().any(|d| d.easing()) { wait = wait.min(Duration::from_millis(33)); }
         match rx.recv_timeout(wait) {
             Ok(Msg::Frame(i, c)) => { pending.insert(i, c); }
             Ok(Msg::Direct(i)) => { if let Some(d) = devices.get_mut(i) { d.set_direct(); } }
@@ -207,6 +211,12 @@ fn run(mut devices: Vec<Box<dyn Device>>, rx: Receiver<Msg>, stats: std::sync::A
                 let t0 = Instant::now();
                 devices[i].set_colors(&c);
                 if let Ok(mut s) = stats.lock() { if let Some(s) = s.get_mut(i) { s.sends += 1; s.ms += t0.elapsed().as_secs_f64() * 1000.0; } }
+            }
+        }
+        for (i, d) in devices.iter_mut().enumerate() {
+            if !pending.contains_key(&i) && d.easing() && last[i].map(|t| t.elapsed() >= Duration::from_millis(d.info().min_frame_ms)).unwrap_or(true) {
+                last[i] = Some(Instant::now());
+                d.tick();
             }
         }
         if last_idle.elapsed() >= Duration::from_secs(1) {

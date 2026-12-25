@@ -68,7 +68,11 @@ fn adl() -> Option<&'static Adl> {
     }).as_ref()
 }
 
-struct MsiGpu { adl: &'static Adl, adapter: i32, info: Info, direct: bool, last: Option<Rgb> }
+/// The GPU has one LED, so streamed effects jump from colour to colour on it; colours are eased towards each new
+/// frame instead (about 0.4 s to settle), which looks like the smooth fades of its built-in modes.
+const EASE_SECS: f32 = 0.4;
+
+struct MsiGpu { adl: &'static Adl, adapter: i32, info: Info, direct: bool, last: Option<Rgb>, target: Option<Rgb>, cur: [f32; 3], at: std::time::Instant }
 
 impl MsiGpu {
     fn xfer(&self, action: i32, offset: u8, data: &mut [u8]) -> bool {
@@ -78,22 +82,39 @@ impl MsiGpu {
     fn read(&self, reg: u8) -> i32 { let mut b = [0u8]; if self.xfer(1, reg, &mut b) { b[0] as i32 } else { -1 } }
     fn write(&self, reg: u8, val: u8) { let mut b = [reg, val]; self.xfer(2, 0, &mut b); }
     fn rgb(&self, base: u8, c: Rgb) { self.write(base, c[0]); self.write(base + 1, c[1]); self.write(base + 2, c[2]); }
-}
-
-impl Device for MsiGpu {
-    fn info(&self) -> &Info { &self.info }
-    fn info_mut(&mut self) -> &mut Info { &mut self.info }
-    fn set_direct(&mut self) { self.write(R_BRIGHT, (5 * BRIGHT_MULT) as u8); self.write(R_MODE, 0x13); self.direct = true; self.last = None; }
-    fn set_colors(&mut self, colors: &[Rgb]) {
-        if !self.direct { self.set_direct(); }
-        let c = colors.first().copied().unwrap_or([0, 0, 0]);
+    fn step(&mut self) {
+        let Some(t) = self.target else { return };
+        let dt = self.at.elapsed().as_secs_f32().min(0.5);
+        self.at = std::time::Instant::now();
+        let a = 1.0 - (-dt / EASE_SECS * 3.0).exp();
+        for ch in 0..3 {
+            let goal = t[ch] as f32;
+            self.cur[ch] += (goal - self.cur[ch]) * a;
+            if (goal - self.cur[ch]).abs() < 1.0 { self.cur[ch] = goal; }
+        }
+        let c = [self.cur[0].round() as u8, self.cur[1].round() as u8, self.cur[2].round() as u8];
         if self.last == Some(c) { return; }
         self.write(R_UNKNOWN, 0);
         self.rgb(R1, c);
         self.last = Some(c);
     }
+}
+
+impl Device for MsiGpu {
+    fn info(&self) -> &Info { &self.info }
+    fn info_mut(&mut self) -> &mut Info { &mut self.info }
+    fn set_direct(&mut self) { self.write(R_BRIGHT, (5 * BRIGHT_MULT) as u8); self.write(R_MODE, 0x13); self.direct = true; self.last = None; self.target = None; }
+    fn set_colors(&mut self, colors: &[Rgb]) {
+        if !self.direct { self.set_direct(); }
+        let c = colors.first().copied().unwrap_or([0, 0, 0]);
+        if self.target.is_none() { self.cur = [c[0] as f32, c[1] as f32, c[2] as f32]; self.at = std::time::Instant::now(); }
+        if self.target != Some(c) { self.target = Some(c); }
+        self.step();
+    }
+    fn easing(&self) -> bool { self.direct && self.target.map(|t| (0..3).any(|ch| self.cur[ch] != t[ch] as f32)).unwrap_or(false) }
+    fn tick(&mut self) { self.step(); }
     fn set_hardware_mode(&mut self, m: &Mode, opts: &HwOpts) {
-        self.direct = false;
+        self.direct = false; self.target = None;
         let cols = opts.colors.clone().filter(|c| !c.is_empty()).unwrap_or_else(|| m.colors.clone());
         if m.color_mode == color_mode::SPECIFIC && !cols.is_empty() {
             self.write(R_UNKNOWN, 0);
@@ -132,7 +153,7 @@ pub fn detect(_ctx: &Ctx) -> Vec<Detected> {
             modes.push(m);
         }
         let g = MsiGpu {
-            adl, adapter: a.adapter_index, direct: false, last: None,
+            adl, adapter: a.adapter_index, direct: false, last: None, target: None, cur: [0.0; 3], at: std::time::Instant::now(),
             info: Info {
                 name: (*name).into(), vendor: "MSI".into(), kind: "GPU".into(), description: "MSI GPU RGB controller over AMD ADL I2C".into(),
                 location: format!("I2C: AMD ADL adapter {}, address 0x68", a.adapter_index),
