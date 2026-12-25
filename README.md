@@ -17,7 +17,7 @@
 
 ![SiR RGB Commander lighting page with the Rainbow profile](./Screenshots/lighting.png)
 
-SiR RGB Commander is an open-source Windows app, written in Rust, that controls the motherboard, graphics card, mouse, keyboard, sound card and power supply lighting in a PC from one place. It talks to each device itself, through USB HID, AMD's display I2C and the Creative audio driver, so it needs no OpenRGB, no vendor software and no background services.
+SiR RGB Commander is an open-source Windows app, written in Rust, that controls the motherboard, graphics card, mouse, keyboard, sound card and power supply lighting in a PC from one place. It talks to each device itself, through USB HID, AMD's display I2C and the Creative audio driver, so it needs no vendor software and no background services.
 
 > **Beta.** This is an early public build. It has been tested on one PC (the devices marked *tested* below). Devices marked *untested* use drivers written from published protocol details and have not been tried on real hardware yet. Please report what works and what doesn't.
 
@@ -148,7 +148,7 @@ The file lists each device's vendor and product IDs, HID usage pages and interfa
 
 Download `SiR-RGB-Commander-Setup-<version>.exe` from [Releases](https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases) and run it. Later versions can be installed from **Settings → Updates**: the app reads the release's `latest.yml`, downloads the installer, checks its size and SHA-512, and runs it.
 
-Profiles and settings are kept in `%APPDATA%\SiR RGB Commander\config.json` (with a support log in `app.log`), and are left in place when the app is uninstalled. Close other RGB apps (Armoury Crate, iCUE, G HUB, SignalRGB, OpenRGB and the like) or turn off their lighting control, or they will fight over the same devices.
+Profiles and settings are kept in `%APPDATA%\SiR RGB Commander\config.json` (with a support log in `app.log`), and are left in place when the app is uninstalled. Close other RGB apps (Armoury Crate, iCUE, G HUB, SignalRGB and the like) or turn off their lighting control, or they will fight over the same devices.
 
 ## Build from source
 
