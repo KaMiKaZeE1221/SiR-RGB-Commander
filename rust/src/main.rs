@@ -1,11 +1,13 @@
 // SiR RGB Commander: one app for every RGB device in the PC, with built-in drivers.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod applog;
 mod audio;
 mod device;
 mod drivers;
 mod effects;
 mod engine;
+mod events;
 mod hardware;
 mod screen;
 mod store;
@@ -38,6 +40,11 @@ static HID: OnceLock<Mutex<Option<hidapi::HidApi>>> = OnceLock::new();
 static AUDIO: OnceLock<audio::AudioCtl> = OnceLock::new();
 static QUITTING: AtomicBool = AtomicBool::new(false);
 static CONNECTING: AtomicBool = AtomicBool::new(false);
+static LOCKED: AtomicBool = AtomicBool::new(false);
+static DISPLAY_OFF: AtomicBool = AtomicBool::new(false);
+static ASLEEP: AtomicBool = AtomicBool::new(false);
+static RESCAN_PENDING: AtomicBool = AtomicBool::new(false);
+static CONNECTED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static SCREEN_ON: AtomicBool = AtomicBool::new(false);
 static VISIBLE: AtomicBool = AtomicBool::new(true);
 
@@ -84,7 +91,10 @@ fn connect() {
         let old = core().engine.take_hosts();
         close_hosts(old);
         let (hosts, errors) = detect_all();
+        let n: usize = hosts.iter().map(|h| h.infos.len()).sum();
+        applog::log(&format!("devices: {n} connected{}", if errors.is_empty() { String::new() } else { format!("; errors: {}", errors.join(" | ")) }));
         { let mut c = core(); let Core { store, engine, .. } = &mut *c; engine.install(store, hosts, errors); emit("status", engine.status.clone()); }
+        *CONNECTED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         CONNECTING.store(false, Ordering::SeqCst);
         push_state();
     });
@@ -112,6 +122,59 @@ fn detect_all() -> (Vec<Host>, Vec<String>) {
     (hosts, errors)
 }
 
+// ---------------------------------------------------------------- Windows events
+/// Lights go dark while the PC is locked, the display is off or the PC sleeps (when that option is on).
+fn update_blank() {
+    let mut c = core();
+    let want = c.store.setting_bool("offWhenAway") && (LOCKED.load(Ordering::SeqCst) || DISPLAY_OFF.load(Ordering::SeqCst) || ASLEEP.load(Ordering::SeqCst));
+    if c.engine.blank != want {
+        c.engine.blank = want;
+        let Core { store, engine, .. } = &mut *c;
+        engine.apply_modes(store, false);
+    }
+}
+
+/// Rescans shortly after a supported device is plugged in or removed, or after the PC wakes up.
+fn schedule_rescan(delay: Duration, why: &str) {
+    if !core().store.setting_bool("autoReconnect") || RESCAN_PENDING.swap(true, Ordering::SeqCst) { return; }
+    applog::log(&format!("rescan scheduled: {why}"));
+    std::thread::spawn(move || {
+        std::thread::sleep(delay);
+        RESCAN_PENDING.store(false, Ordering::SeqCst);
+        connect();
+    });
+}
+
+/// Vendors of the devices the built-in drivers handle; other HID devices coming and going are ignored.
+const DRIVER_VIDS: [&str; 6] = ["VID_0B05", "VID_046D", "VID_264A", "VID_03F0", "VID_1B1C", "VID_0951"];
+
+fn on_event(e: events::Event) {
+    use events::Event::*;
+    match e {
+        Locked(l) => { LOCKED.store(l, Ordering::SeqCst); update_blank(); }
+        DisplayOn(on) => { DISPLAY_OFF.store(!on, Ordering::SeqCst); update_blank(); }
+        Suspending => {
+            applog::log("PC going to sleep");
+            ASLEEP.store(true, Ordering::SeqCst); update_blank();
+            std::thread::sleep(Duration::from_millis(400)); // let the off frame reach the devices
+        }
+        Resumed => {
+            applog::log("PC woke up");
+            ASLEEP.store(false, Ordering::SeqCst); update_blank();
+            // Devices may have been reset while asleep: reconnect and re-apply the lighting.
+            schedule_rescan(Duration::from_secs(4), "resume from sleep");
+        }
+        Device { arrived, name } => {
+            let up = name.to_uppercase();
+            if !DRIVER_VIDS.iter().any(|v| up.contains(v)) { return; }
+            // Opening devices during a scan can make some of them re-announce themselves: ignore that.
+            let recent = CONNECTED_AT.lock().unwrap_or_else(|e| e.into_inner()).map(|t| t.elapsed() < Duration::from_secs(4)).unwrap_or(false);
+            if CONNECTING.load(Ordering::SeqCst) || recent { return; }
+            schedule_rescan(Duration::from_millis(2500), &format!("device {} {}", if arrived { "added" } else { "removed" }, name));
+        }
+    }
+}
+
 // ---------------------------------------------------------------- engine loop + inputs
 fn engine_loop() {
     std::thread::Builder::new().name("engine".into()).spawn(|| {
@@ -132,7 +195,7 @@ fn engine_loop() {
             if let Some(f) = out.frame { if VISIBLE.load(Ordering::Relaxed) { emit("frame", f); } }
             if let Some(n) = out.needs { set_needs(n); }
             if diag.elapsed() >= Duration::from_secs(10) { diag = Instant::now(); write_diagnostics(); }
-            next += Duration::from_micros(1_000_000 / fps);
+            next += Duration::from_micros(1_000_000 / if out.idle { 4 } else { fps });
             let now = Instant::now();
             if next > now { std::thread::sleep(next - now); } else { next = now; }
         }
@@ -412,6 +475,7 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
             if has("audioDevice") && core().engine.needs.audio { set_needs(core().engine.needs); }
             if has("audioGain") { if let Some(a) = AUDIO.get() { a.send(audio::Cmd::Gain(data["audioGain"].as_f64().unwrap_or(100.0) as f32 / 100.0)); } }
             if has("launchAtLogin") || has("startMinimized") { apply_login_item(); }
+            if has("offWhenAway") { update_blank(); }
             push_state(); ok
         }
         "hotkeys:suspend" => { if data.as_bool().unwrap_or(false) { let _ = app().global_shortcut().unregister_all(); } else { register_hotkeys(); } push_state(); ok }
@@ -453,16 +517,19 @@ fn update_check_on_start() {
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(8));
         if !core().store.settings().get("checkUpdates").and_then(|v| v.as_bool()).unwrap_or(true) { return; }
-        if let Ok(v) = updater::check() {
+        let r = updater::check();
+        applog::log(&match &r { Ok(v) => format!("update check: latest {}, available {}", v["latestVersion"], v["updateAvailable"]), Err(e) => format!("update check failed: {e}") });
+        if let Ok(v) = r {
             let avail = v["updateAvailable"] == json!(true);
             let ver = v["latestVersion"].as_str().unwrap_or("").to_string();
             core().update = Some(v);
-            if avail { toast(&format!("SiR RGB Commander {ver} is available — Settings → About to install"), None); emit("update:available", json!(ver)); }
+            if avail { toast(&format!("SiR RGB Commander {ver} is available — Settings → Updates to install"), None); emit("update:available", json!(ver)); }
         }
     });
 }
 
 fn main() {
+    applog::install_panic_hook();
     let hidden = std::env::args().any(|a| a == "--hidden");
     let quit_arg = std::env::args().any(|a| a == "--quit"); // installer: ask a running copy to quit
     let store = Store::open();
@@ -506,6 +573,8 @@ fn main() {
             core().engine.preview = !start_hidden;
             push_state();
             register_hotkeys();
+            events::start(on_event);
+            applog::log(&format!("started {}", env!("CARGO_PKG_VERSION")));
             // Keep the sign-in entry pointing at this copy of the app (e.g. after moving from the 1.x build).
             if core().store.setting_bool("launchAtLogin") { std::thread::spawn(apply_login_item); }
             start_audio();

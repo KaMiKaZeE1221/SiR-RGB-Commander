@@ -605,6 +605,7 @@
       <div class="sgroup"><h3>Hardware</h3>
         <div class="srow"><div><b>Status</b><small>${S.st.status.connected ? `${devices().length} devices under control` : esc(S.st.status.error || 'Scanning…')}</small></div><div class="ctl"><button class="ghost small" id="sReconnect">Rescan devices</button></div></div>
         <div class="srow"><div><b>Built-in drivers</b><small>${esc((S.st.status.drivers || []).join(' · '))}</small></div></div>
+        ${sw('autoReconnect', 'Reconnect automatically', 'Rescan when a supported device is plugged in or removed, and after the PC wakes from sleep')}
         ${(S.st.status.errors || []).length ? `<div class="note" style="margin:0">${S.st.status.errors.map(esc).join('<br>')}</div>` : ''}
       </div>
       <div class="sgroup"><h3>Performance</h3>
@@ -616,6 +617,7 @@
         ${sw('startMinimized', 'Start minimized to tray', 'Run quietly in the notification area')}
         ${sw('closeToTray', 'Close button keeps running in tray', 'Effects keep playing when the window is closed')}
         ${sw('minimizeToTray', 'Minimize to tray', 'The minimize button hides the window to the tray icon instead of the taskbar')}
+        ${sw('offWhenAway', 'Lights off when away', 'Turn the lights off while the PC is locked, the display is off or the PC sleeps, and back on when you return')}
         <div class="srow"><div><b>When the app quits</b><small>What your devices should do after exit</small></div><div class="ctl"><select class="input" data-s="onExit" style="width:190px">
           <option value="keep" ${s.onExit === 'keep' ? 'selected' : ''}>Keep last colors</option><option value="hardware" ${s.onExit === 'hardware' ? 'selected' : ''}>Switch to hardware rainbow</option><option value="off" ${s.onExit === 'off' ? 'selected' : ''}>Turn lights off</option></select></div></div>
       </div>

@@ -58,6 +58,8 @@ pub struct Engine {
     frames: u32,
     fps_t: Instant,
     pub preview: bool,
+    /// Lights temporarily off (PC locked, display off or asleep) without changing the saved power setting.
+    pub blank: bool,
     pub needs: Needs,
     flash: Option<(String, Instant)>,
 }
@@ -66,7 +68,7 @@ pub fn zone_key(dev: &str, zone: &str) -> String { format!("{dev}::{zone}") }
 
 /// What the engine wants done after a tick (sent by the caller, outside the core lock).
 #[derive(Default)]
-pub struct TickOut { pub frame: Option<Value>, pub status: bool, pub needs: Option<Needs> }
+pub struct TickOut { pub frame: Option<Value>, pub status: bool, pub needs: Option<Needs>, pub idle: bool }
 
 impl Engine {
     pub fn new() -> Self {
@@ -74,7 +76,7 @@ impl Engine {
         Engine {
             hosts: vec![], devices: vec![], status: json!({ "connected": false, "connecting": false, "error": "", "drivers": [], "errors": [], "fps": 0 }),
             plan: None, plan_id: 0, plan_at: now, instances: HashMap::new(), audio: Audio::default(), screen: Screen::default(), cpu: 0.0, cpu_prev: None, cpu_at: now,
-            t0: now, last: now, still_at: None, frames: 0, fps_t: now, preview: true, needs: Needs::default(), flash: None,
+            t0: now, last: now, still_at: None, frames: 0, fps_t: now, preview: true, blank: false, needs: Needs::default(), flash: None,
         }
     }
 
@@ -179,7 +181,7 @@ impl Engine {
     /// Called whenever the profile / power state changes.
     pub fn apply_modes(&mut self, store: &Store, force: bool) {
         self.plan = None;
-        let power = store.setting_bool("power");
+        let power = store.setting_bool("power") && !self.blank;
         for i in 0..self.devices.len() {
             let cfg = Self::dev_cfg(store, &self.devices[i]);
             let cm = cfg.get("mode").and_then(|v| v.as_str()).unwrap_or("software").to_string();
@@ -311,6 +313,14 @@ impl Engine {
         let t = now.duration_since(self.t0).as_secs_f32();
         if self.cpu_at.elapsed() >= Duration::from_millis(500) { self.cpu_at = now; self.sample_cpu(); }
         let flashing = self.flash.as_ref().filter(|f| f.1 > now).map(|f| f.0.clone());
+        // Lights off: nothing is sent, so don't render effects or capture audio / the screen either.
+        if (!store.setting_bool("power") || self.blank) && flashing.is_none() {
+            if self.needs != Needs::default() { self.needs = Needs::default(); out.needs = Some(self.needs); }
+            self.frames += 1;
+            if now.duration_since(self.fps_t) >= Duration::from_secs(1) { self.status["fps"] = json!(0); self.frames = 0; self.fps_t = now; out.status = true; }
+            out.idle = true;
+            return out;
+        }
         // Nothing moves (static colours): refresh only twice a second instead of every frame.
         if self.plan.as_ref().map(|p| p.still).unwrap_or(false) && flashing.is_none() && self.still_at.map(|s| now.duration_since(s) < Duration::from_millis(500)).unwrap_or(false) {
             return out;
@@ -321,7 +331,7 @@ impl Engine {
             self.plan = Some(plan);
             if needs != self.needs { self.needs = needs; out.needs = Some(needs); }
         }
-        let power = store.setting_bool("power");
+        let power = store.setting_bool("power") && !self.blank;
         let master = store.profile().get("brightness").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32 / 100.0;
         {
             let ctx = Ctx { t, dt, audio: &self.audio, cpu: self.cpu, screen: &self.screen };

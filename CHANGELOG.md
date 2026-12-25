@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **No CPU use while the lights are off.** Effects used to keep being calculated 30 times a second with the lights off; now the app checks 4 times a second and stops audio and screen capture until the lights come back on.
+- **Lights off when away** (Settings → Startup & window, off by default): the lights turn off while the PC is locked, the display is off or the PC sleeps, and come back when you return. The saved on/off setting isn't changed.
+- **Reconnect automatically** (Settings → Hardware, on by default): when a supported device is plugged in or removed, or the PC wakes from sleep, the app rescans a few seconds later and re-applies the lighting, so Rescan is no longer needed. Windows tells the app about these events; nothing is polled.
+- **Log file** at `%APPDATA%\SiR RGB Commander\app.log` with start-up, connected devices, driver errors, sleep/wake, rescans, update checks and crashes, to help diagnose problems (kept under 512 KB).
+- The "update available" message now points to Settings → Updates.
+
 ## 1.0.0-alpha.1 - 2026-12-25
 
 First public build, and the first one written in Rust. It replaces the private Electron 1.0 build with a native app that looks and works the same, and reads the same profiles and settings, so nothing needs to be set up again.
