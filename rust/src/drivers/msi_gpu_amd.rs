@@ -34,28 +34,28 @@ const HW_MODES: &[(&str, i32, i32)] = &[
 ];
 
 #[repr(C)]
-struct AdlI2c { size: i32, line: i32, address: i32, offset: i32, action: i32, speed: i32, data_size: i32, data: *mut u8 }
+pub(super) struct AdlI2c { pub(super) size: i32, pub(super) line: i32, pub(super) address: i32, pub(super) offset: i32, pub(super) action: i32, pub(super) speed: i32, pub(super) data_size: i32, pub(super) data: *mut u8 }
 
 #[repr(C)]
-struct AdapterInfoX2 {
-    size: i32, adapter_index: i32, udid: [u8; 256], bus: i32, device: i32, function: i32, vendor: i32,
-    adapter_name: [u8; 256], display_name: [u8; 256], present: i32, exist: i32, driver_path: [u8; 256], driver_path_ext: [u8; 256],
-    pnp: [u8; 256], os_display_index: i32, info_mask: i32, info_value: i32,
+pub(super) struct AdapterInfoX2 {
+    pub(super) size: i32, pub(super) adapter_index: i32, pub(super) udid: [u8; 256], pub(super) bus: i32, pub(super) device: i32, pub(super) function: i32, pub(super) vendor: i32,
+    pub(super) adapter_name: [u8; 256], pub(super) display_name: [u8; 256], pub(super) present: i32, pub(super) exist: i32, pub(super) driver_path: [u8; 256], pub(super) driver_path_ext: [u8; 256],
+    pub(super) pnp: [u8; 256], pub(super) os_display_index: i32, pub(super) info_mask: i32, pub(super) info_value: i32,
 }
 
 type MallocCb = unsafe extern "system" fn(i32) -> *mut c_void;
 type CreateFn = unsafe extern "C" fn(MallocCb, i32, *mut *mut c_void) -> i32;
-type InfoX4Fn = unsafe extern "C" fn(*mut c_void, i32, *mut i32, *mut *mut AdapterInfoX2) -> i32;
-type I2cFn = unsafe extern "C" fn(*mut c_void, i32, *mut AdlI2c) -> i32;
+pub(super) type InfoX4Fn = unsafe extern "C" fn(*mut c_void, i32, *mut i32, *mut *mut AdapterInfoX2) -> i32;
+pub(super) type I2cFn = unsafe extern "C" fn(*mut c_void, i32, *mut AdlI2c) -> i32;
 
 extern "C" { fn malloc(size: usize) -> *mut c_void; }
 unsafe extern "system" fn adl_malloc(size: i32) -> *mut c_void { malloc(size.max(0) as usize) }
 
-struct Adl { _lib: Library, ctx: usize, info: InfoX4Fn, i2c: I2cFn }
+pub(super) struct Adl { _lib: Library, pub(super) ctx: usize, pub(super) info: InfoX4Fn, pub(super) i2c: I2cFn }
 unsafe impl Send for Adl {}
 unsafe impl Sync for Adl {}
 
-fn adl() -> Option<&'static Adl> {
+pub(super) fn adl() -> Option<&'static Adl> {
     static ADL: OnceLock<Option<Adl>> = OnceLock::new();
     ADL.get_or_init(|| unsafe {
         let lib = Library::new("atiadlxx.dll").ok()?;
@@ -133,7 +133,7 @@ impl Device for MsiGpu {
     }
 }
 
-fn cstr(b: &[u8]) -> String { String::from_utf8_lossy(&b[..b.iter().position(|x| *x == 0).unwrap_or(b.len())]).into_owned() }
+pub(super) fn cstr(b: &[u8]) -> String { String::from_utf8_lossy(&b[..b.iter().position(|x| *x == 0).unwrap_or(b.len())]).into_owned() }
 
 pub fn detect(_ctx: &Ctx) -> Vec<Detected> {
     let Some(adl) = adl() else { return vec![] }; // no AMD driver installed
@@ -387,3 +387,4 @@ mod lab5 {
         say("done");
     }
 }
+pub(super) fn handles(sub: u16) -> bool { CARDS.iter().any(|c| c.0 == sub) }

@@ -13,6 +13,7 @@ pub mod gigabyte_fusion2;
 pub mod hyperx_mkw100;
 pub mod logitech_hidpp;
 pub mod msi_gpu_amd;
+pub mod gpu_i2c;
 pub mod nzxt_hue2;
 pub mod thermaltake_psu;
 pub mod network;
@@ -53,6 +54,7 @@ pub type DetectFn = fn(&Ctx) -> Vec<Detected>;
 pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("ASUS Aura USB", asus_aura_usb::detect),
     ("MSI GPU (AMD)", msi_gpu_amd::detect),
+    ("GPU (NVIDIA / AMD I2C)", gpu_i2c::detect),
     ("Logitech HID++", logitech_hidpp::detect),
     ("Creative AE-5", creative_ae5::detect),
     ("Thermaltake PSU", thermaltake_psu::detect),

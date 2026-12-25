@@ -6,7 +6,8 @@
 - **Keyboards, mice, mousemats and headsets** (also from OpenRGB's protocol details, untested): Razer Chroma (186 models), SteelSeries Apex, Rival, Sensei, Aerox and QcK Prism, Wooting, Corsair keyboards, mice and MM700 (including Slipstream wireless), HyperX keyboards, Pulsefire mice and mats, Logitech G213, G815 / G813 per key, G203 LIGHTSYNC and G600, and Roccat Burst, Kone, Horde AIMO and Elo 7.1. Keyboards show as one strip of keys from left to right, so sweeping effects cross the board.
 - **Windows Dynamic Lighting devices.** Any keyboard, mouse or light that supports Windows Dynamic Lighting (HID LampArray) is now picked up, even from makers the app has no driver for.
 - **Network lights** (untested): WLED, WiZ, LIFX, Yeelight, Govee and Elgato Light Strip are found on your home network, and Philips Hue and Nanoleaf can be paired from Settings. This is off until you turn on **Settings > Hardware > Network lights**, so the lights in your room are only taken over when you want that. Lights that are not found automatically can be added by IP address. Yeelight and Govee need "LAN Control" turned on in their own apps.
-- Wootility, Razer Synapse 4 and Roccat Swarm are added to the programs that can get in the way.
+- **Graphics cards** (untested): about 600 cards from MSI, ASUS, Gigabyte / AORUS, EVGA, Palit / Gainward, Colorful and PNY, on both NVIDIA and AMD, using the same exact card IDs OpenRGB uses. NVIDIA cards are reached through the NVIDIA driver, so no extra software is needed. A card is only listed after its RGB chip answers. MSI Radeon cards keep the driver that was tested on an RX 6800 XT.
+- Wootility, Razer Synapse 4, Roccat Swarm, EVGA Precision X1, Palit ThunderMaster, Gainward EXPERTool, Colorful iGame Center and PNY VelocityX are added to the programs that can get in the way.
 
 ## 1.0.0-beta.1 - 2026-12-25
 
