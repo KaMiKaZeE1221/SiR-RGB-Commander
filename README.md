@@ -25,9 +25,9 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 
 | | |
 |---|---|
-| **22 effects** | Static, Gradient, Breathing, Spectrum Cycle, Strobe, Rainbow Wave, Color Wave, Plasma, Aurora, Fire, Ocean, Starfield, Ripples, Comet, Marquee, Emergency, Heartbeat, Audio Spectrum, Beat Pulse, VU Meter, CPU Load and Screen Ambient. |
+| **23 effects** | Static, Gradient, Segments, Breathing, Spectrum Cycle, Strobe, Rainbow Wave, Color Wave, Plasma, Aurora, Fire, Ocean, Starfield, Ripples, Comet, Marquee, Emergency, Heartbeat, Audio Spectrum, Beat Pulse, VU Meter, CPU Load and Screen Ambient. |
 | **One span or per zone** | Run one effect across every device as a single continuous strip, or give any zone its own effect, or turn it off. |
-| **Per-device control** | Software effects, the device's own hardware modes (speed, brightness, direction, colours), or leave it alone. Brightness, white balance, colour order and reverse for each device. |
+| **Per-device control** | Software effects, the device's own hardware modes (speed, brightness, direction, colours), or leave it alone. Brightness, white balance, colour order and reverse for each device. Any zone can run its own effect, and Segments splits a zone into blocks of colour (for example half a fan red, half blue). |
 | **Addressable headers** | Set the LED count of ARGB headers and RGB channels (motherboard, AE-5, Corsair, NZXT, Gigabyte) to match the fans and strips plugged in. |
 | **Profiles** | Create, duplicate, rename, reorder, import and export profiles, and switch with hotkeys or the tray menu. |
 | **Audio and screen reactive** | Effects that follow system audio (any playback or recording device) or the colours on screen. |
@@ -49,7 +49,7 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 |---|---|---|
 | ASUS Aura USB motherboards (ROG Strix B550-A Gaming) | USB HID | Tested |
 | ASUS Aura USB motherboards (ROG Strix Z790-F Gaming WiFi and other Aura USB boards) | USB HID | Untested |
-| MSI Radeon RX 6800 XT Gaming X Trio | AMD display I2C | Tested |
+| MSI Radeon RX 6800 XT Gaming X Trio (one colour for all its LEDs; animated effects use the card's own smooth modes) | AMD display I2C | Tested |
 | Logitech G502 HERO | USB HID (HID++ 2.0) | Tested |
 | Logitech G502 X Plus and other HID++ 2.0 mice, wired or through Lightspeed/Unifying receivers | USB HID | Untested |
 | Creative Sound BlasterX AE-5 / AE-5 Plus (onboard LEDs and ARGB header) | Creative audio driver | Tested |
