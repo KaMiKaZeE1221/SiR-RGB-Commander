@@ -279,9 +279,21 @@ impl Engine {
             "strobe" => (pick(&["Flashing"]), Some(vec![first(ci("colors", 0), None)])),
             "heartbeat" => (pick(&["Double Flashing"]), Some(vec![first(c1("color"), None)])),
             "police" => (pick(&["Double Flashing"]), Some(vec![first(c1("a"), None)])),
-            // Effects without a matching built-in animation (Aurora, Fire, Ocean, Color Wave …) are streamed as live colours:
-            // approximating them with a two-colour "Fade In" left some GPUs stuck on the first colour.
-            _ => (None, None),
+            _ if id == "colorWave" || (id == "gradient" && p.n("speed") > 0.0) => (pick(&["Fade In"]), Some(vec![first(ci("colors", 0), None), first(ci("colors", 1), ci("colors", 0))])),
+            _ => {
+                let fire = |pal: &str| -> [C; 2] { match pal {
+                    "blue" => [[0.0, 64.0, 255.0], [0.0, 192.0, 255.0]], "green" => [[32.0, 255.0, 0.0], [160.0, 255.0, 64.0]],
+                    "purple" => [[128.0, 0.0, 255.0], [255.0, 64.0, 255.0]], _ => [[255.0, 32.0, 0.0], [255.0, 140.0, 0.0]] } };
+                let two: Option<[Option<C>; 2]> = match id {
+                    "fire" => { let f = fire(p.s("palette")); Some([Some(f[0]), Some(f[1])]) }
+                    "aurora" => Some([ci("colors", 0), ci("colors", 2).or(ci("colors", 1))]),
+                    "ocean" => Some([ci("colors", 1), ci("colors", 2)]),
+                    "comet" => Some([c1("color"), c1("background")]),
+                    "twinkle" | "ripple" | "marquee" => Some([ci("colors", 0), ci("colors", 1).or(c1("background"))]),
+                    _ => None,
+                };
+                match two { Some([a, b]) => (pick(&["Fade In"]), Some(vec![first(a, None), first(b, a)])), None => (None, None) }
+            }
         };
         let m = m?;
         let mut opts = HwOpts::default();

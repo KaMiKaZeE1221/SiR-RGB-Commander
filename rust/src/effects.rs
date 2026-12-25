@@ -104,6 +104,7 @@ pub fn effects() -> Vec<Def> {
     vec![
         d("static", "Static", "Basic", "■", None, vec![p_color("color", "Color", "#ff0050")]),
         d("gradient", "Gradient", "Basic", "▤", None, vec![p_colors("colors", "Colors", &["#ff0080", "#7000ff", "#00c8ff"]), p_range("speed", "Drift", 0.0, 0.0, 100.0, ""), p_toggle("reverse", "Reverse", false)]),
+        d("segments", "Segments", "Basic", "◧", None, vec![p_colors("colors", "Colors", &["#ff0050", "#00c8ff"]), p_range("repeat", "Repeat", 1.0, 1.0, 12.0, "×"), p_range("rotate", "Shift", 0.0, 0.0, 100.0, "%"), p_toggle("soft", "Soft edges", false), p_toggle("reverse", "Reverse", false)]),
         d("breathing", "Breathing", "Basic", "◐", None, vec![p_colors("colors", "Colors", &["#00c8ff", "#ff0080"]), speed(), p_range("floor", "Minimum level", 0.0, 0.0, 60.0, "%")]),
         d("spectrum", "Spectrum Cycle", "Basic", "◉", None, vec![speed(), p_range("saturation", "Saturation", 100.0, 0.0, 100.0, "%")]),
         d("strobe", "Strobe", "Basic", "✦", None, vec![p_colors("colors", "Colors", &["#ffffff"]), p_range("rate", "Rate", 6.0, 1.0, 25.0, " Hz"), p_range("duty", "Flash length", 25.0, 5.0, 90.0, "%")]),
@@ -216,6 +217,15 @@ impl Instance {
                 for i in 0..n {
                     let x = if p.b("reverse") { 1.0 - u[i] } else { u[i] };
                     out[i] = if p.n("speed") > 0.0 { gradient(p.cs("colors"), x * 0.999 + off, true) } else { gradient(p.cs("colors"), x, false) };
+                }
+            }
+            "segments" => {
+                let cs = p.cs("colors"); let k = cs.len().max(1);
+                for i in 0..n {
+                    let mut x = (i as f32 + 0.5) / n as f32 * p.n("repeat").max(1.0) + p.n("rotate") / 100.0;
+                    if p.b("reverse") { x = -x; }
+                    let x = x.rem_euclid(1.0);
+                    out[i] = if p.b("soft") { gradient(cs, x, true) } else { cs.get(((x * k as f32) as usize).min(k - 1)).copied().unwrap_or([0.0; 3]) };
                 }
             }
             "breathing" => {

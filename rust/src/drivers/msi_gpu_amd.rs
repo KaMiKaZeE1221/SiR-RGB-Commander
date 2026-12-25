@@ -68,9 +68,10 @@ fn adl() -> Option<&'static Adl> {
     }).as_ref()
 }
 
-/// The card shows one colour on all its LEDs. Writing red, green and blue as three separate register writes makes the
-/// card show each step on its own, which looks stepped; one 3-byte block write at 0x30 (tested on an RX 6800 XT
-/// Gaming X Trio) gives smooth fades. Colours are still eased a little between frames so slow rates stay smooth.
+/// The card shows one colour on all its LEDs. Hardware tests on an RX 6800 XT Gaming X Trio: colour writes show
+/// instantly, but a stream of small steps never looks smooth (the card's colour resolution is coarse), while its own
+/// Fade In mode is perfectly smooth. So animated effects use the built-in modes (engine hw_assist) and the streamed
+/// colours here are only eased a little. A single 3-byte block write at 0x30 was unreliable and is not used.
 const EASE_SECS: f32 = 0.12;
 
 struct MsiGpu { adl: &'static Adl, adapter: i32, info: Info, direct: bool, last: Option<Rgb>, target: Option<Rgb>, cur: [f32; 3], at: std::time::Instant, every: std::time::Duration, wrote: std::time::Instant }
@@ -84,7 +85,6 @@ impl MsiGpu {
     fn write(&self, reg: u8, val: u8) { let mut b = [reg, val]; self.xfer(2, 0, &mut b); }
     fn rgb(&self, base: u8, c: Rgb) { self.write(base, c[0]); self.write(base + 1, c[1]); self.write(base + 2, c[2]); }
     /// R, G and B in one I2C transaction (registers base, base+1, base+2).
-    fn rgb_block(&self, base: u8, c: Rgb) -> bool { let mut b = [base, c[0], c[1], c[2]]; self.xfer(2, 0, &mut b) }
     fn step(&mut self) {
         let Some(t) = self.target else { return };
         let dt = self.at.elapsed().as_secs_f32().min(0.5);
@@ -98,7 +98,8 @@ impl MsiGpu {
         let c = [self.cur[0].round() as u8, self.cur[1].round() as u8, self.cur[2].round() as u8];
         if self.last == Some(c) || self.wrote.elapsed() < self.every { return; }
         self.wrote = std::time::Instant::now();
-        if !self.rgb_block(R1, c) { self.write(R_UNKNOWN, 0); self.rgb(R1, c); }
+        self.write(R_UNKNOWN, 0);
+        self.rgb(R1, c);
         self.last = Some(c);
     }
 }
@@ -106,7 +107,8 @@ impl MsiGpu {
 impl Device for MsiGpu {
     fn info(&self) -> &Info { &self.info }
     fn info_mut(&mut self) -> &mut Info { &mut self.info }
-    fn set_direct(&mut self) { self.write(R_UNKNOWN, 0); self.write(R_BRIGHT, (5 * BRIGHT_MULT) as u8); self.write(R_MODE, 0x13); self.direct = true; self.last = None; self.target = None; }
+    fn set_direct(&mut self) {
+        crate::applog::log("GPU: direct colours"); self.write(R_UNKNOWN, 0); self.write(R_BRIGHT, (5 * BRIGHT_MULT) as u8); self.write(R_MODE, 0x13); self.direct = true; self.last = None; self.target = None; }
     fn set_colors(&mut self, colors: &[Rgb]) {
         if !self.direct { self.set_direct(); }
         let c = colors.first().copied().unwrap_or([0, 0, 0]);
@@ -119,6 +121,7 @@ impl Device for MsiGpu {
     fn set_rate(&mut self, fps: f64) { self.every = std::time::Duration::from_millis(if fps > 0.0 { (1000.0 / fps) as u64 } else { 33 }); }
     fn set_hardware_mode(&mut self, m: &Mode, opts: &HwOpts) {
         self.direct = false; self.target = None;
+        crate::applog::log(&format!("GPU: built-in {} colours {:?} speed {:?} brightness {:?}", m.name, opts.colors, opts.speed, opts.brightness));
         let cols = opts.colors.clone().filter(|c| !c.is_empty()).unwrap_or_else(|| m.colors.clone());
         if m.color_mode == color_mode::SPECIFIC && !cols.is_empty() {
             self.write(R_UNKNOWN, 0);
@@ -179,7 +182,7 @@ mod lab {
     use super::*;
     use std::time::{Duration, Instant};
 
-    fn gpu() -> MsiGpu {
+    pub fn gpu() -> MsiGpu {
         let adl = adl().expect("ADL");
         let (mut num, mut list) = (0i32, std::ptr::null_mut::<AdapterInfoX2>());
         unsafe { (adl.info)(adl.ctx as *mut c_void, -1, &mut num, &mut list) };
@@ -252,5 +255,135 @@ mod lab {
         say("start 8: built-in Rainbow (for comparison), then left on".into());
         g.write(R_BRIGHT, 100); g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08);
         say("done".into());
+    }
+}
+
+#[cfg(test)]
+fn lab_gpu() -> MsiGpu { lab::gpu() }
+
+#[cfg(test)]
+mod peek {
+    #[test]
+    #[ignore]
+    fn gpu_peek() {
+        let g = super::lab_gpu();
+        for (n, r) in [("mode", 0x22u8), ("26", 0x26), ("R1", 0x30), ("G1", 0x31), ("B1", 0x32), ("bright", 0x36), ("speed", 0x38)] {
+            println!("{n:>6} {r:#04X} = {}", g.read(r));
+        }
+    }
+}
+
+#[cfg(test)]
+mod lab2 {
+    use super::*;
+    use std::time::{Duration, Instant};
+    #[test]
+    #[ignore]
+    fn gpu_lab2() {
+        let g = lab_gpu();
+        let blink = |n: usize| { for _ in 0..n { g.write(R_UNKNOWN, 0); g.rgb(R1, [255, 255, 255]); g.write(R_MODE, 0x13); std::thread::sleep(Duration::from_millis(350)); g.write(R_MODE, 0x01); std::thread::sleep(Duration::from_millis(350)); } std::thread::sleep(Duration::from_millis(1200)); };
+        let col = |t: f32| -> Rgb { let k = [[255.0f32, 0.0, 0.0], [0.0, 0.0, 255.0], [0.0, 255.0, 0.0], [255.0, 0.0, 0.0]]; let x = (t / 10.0).fract() * 3.0; let i = x.floor() as usize; let f = x - i as f32; let (a, b) = (k[i], k[i + 1]); [(a[0] + (b[0] - a[0]) * f) as u8, (a[1] + (b[1] - a[1]) * f) as u8, (a[2] + (b[2] - a[2]) * f) as u8] };
+        for (n, read) in [(1usize, false), (2, true)] {
+            blink(n);
+            println!("test {n}: block write, read after = {read}");
+            g.write(R_UNKNOWN, 0); g.write(R_BRIGHT, 100); g.write(R_MODE, 0x13);
+            let t0 = Instant::now();
+            while t0.elapsed().as_secs_f32() < 10.0 {
+                let c = col(t0.elapsed().as_secs_f32());
+                let mut b = [R1, c[0], c[1], c[2]]; g.xfer(2, 0, &mut b);
+                if read { let _ = g.read(R1); }
+                std::thread::sleep(Duration::from_millis(33));
+            }
+        }
+        g.write(R_MODE, 0x08);
+        println!("done");
+    }
+}
+
+#[cfg(test)]
+mod lab3 {
+    use super::*;
+    use std::time::{Duration, Instant};
+    /// Separated by 5 s of the built-in rainbow. Each test holds red, then blue, then green for 4 s each,
+    /// to see how fast and how smoothly the card moves to a new colour.
+    #[test]
+    #[ignore]
+    fn gpu_lab3() {
+        let g = lab_gpu();
+        let start = Instant::now();
+        let tests: [(&str, bool, u8); 3] = [("1: one write + read, speed fast (01)", true, 0x01), ("2: R,G,B separate writes, speed fast (01)", false, 0x01), ("3: one write + read, speed slow (04)", true, 0x04)];
+        for (name, block, speed) in tests {
+            g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08);
+            std::thread::sleep(Duration::from_secs(5));
+            println!("[{:5.1}s] {name}", start.elapsed().as_secs_f32());
+            g.write(R_UNKNOWN, 0); g.write(R_BRIGHT, 100); g.write(R_SPEED, speed); g.write(R_MODE, 0x13);
+            for c in [[255u8, 0, 0], [0, 0, 255], [0, 255, 0]] {
+                let t0 = Instant::now();
+                while t0.elapsed() < Duration::from_secs(4) {
+                    if block { let mut b = [R1, c[0], c[1], c[2]]; g.xfer(2, 0, &mut b); let _ = g.read(R1); } else { g.write(R_UNKNOWN, 0); g.rgb(R1, c); }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        }
+        g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08);
+        println!("done");
+    }
+}
+
+#[cfg(test)]
+mod lab4 {
+    use super::*;
+    use std::time::{Duration, Instant};
+    #[test]
+    #[ignore]
+    fn gpu_lab4() {
+        let g = lab_gpu();
+        let start = Instant::now();
+        let say = |s: &str| println!("[{:5.1}s] {s}", start.elapsed().as_secs_f32());
+        let rainbow = || { g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08); std::thread::sleep(Duration::from_secs(5)); };
+        let stat = || { g.write(R_UNKNOWN, 0); g.write(R_BRIGHT, 100); g.write(R_MODE, 0x13); };
+        let set = |c: Rgb| { g.write(R_UNKNOWN, 0); g.rgb(R1, c); };
+        // 1: red/blue swap every 150 ms
+        rainbow(); say("1: red/blue swap every 150 ms"); stat();
+        let t0 = Instant::now(); let mut k = 0;
+        while t0.elapsed() < Duration::from_secs(6) { set(if k % 2 == 0 { [255, 0, 0] } else { [0, 0, 255] }); k += 1; std::thread::sleep(Duration::from_millis(150)); }
+        // 2: slow ramp red → blue over 8 s, 30 fps
+        rainbow(); say("2: ramp red to blue over 8 s, 30 fps"); stat();
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_secs(8) { let f = t0.elapsed().as_secs_f32() / 8.0; set([(255.0 * (1.0 - f)) as u8, 0, (255.0 * f) as u8]); std::thread::sleep(Duration::from_millis(33)); }
+        std::thread::sleep(Duration::from_secs(2));
+        // 3: built-in Fade In red/blue, set once
+        rainbow(); say("3: built-in Fade In red/blue, set once");
+        let fade = || { g.write(R_UNKNOWN, 0); g.rgb(R2, [255, 0, 0]); g.rgb(R3, [0, 0, 255]); g.write(R_BRIGHT, 100); g.write(R_SPEED, 0x02); g.write(R_MODE, 0x14); };
+        fade(); std::thread::sleep(Duration::from_secs(10));
+        // 4: same, but every setting re-sent each second (like the app re-applying a mode)
+        rainbow(); say("4: built-in Fade In red/blue, re-sent every second");
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_secs(10) { fade(); std::thread::sleep(Duration::from_secs(1)); }
+        g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08);
+        say("done");
+    }
+}
+
+#[cfg(test)]
+mod lab5 {
+    use super::*;
+    use std::time::{Duration, Instant};
+    /// Does the card have more than one colour slot it shows in static mode? Slot 1 is 0x30, slot 2 0x27, slot 3 0x2A.
+    #[test]
+    #[ignore]
+    fn gpu_lab5() {
+        let g = lab_gpu();
+        let start = Instant::now();
+        let say = |s: &str| println!("[{:5.1}s] {s}", start.elapsed().as_secs_f32());
+        let rainbow = || { g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08); std::thread::sleep(Duration::from_secs(4)); };
+        let show = |a: Rgb, b: Rgb, c: Rgb| { g.write(R_UNKNOWN, 0); g.rgb(R1, a); g.rgb(R2, b); g.rgb(R3, c); g.write(R_BRIGHT, 100); g.write(R_MODE, 0x13); std::thread::sleep(Duration::from_secs(8)); };
+        let (k, r, gr, b) = ([0u8, 0, 0], [255u8, 0, 0], [0u8, 255, 0], [0u8, 0, 255]);
+        rainbow(); say("1: slot 1 red, others off"); show(r, k, k);
+        rainbow(); say("2: slot 2 green, others off"); show(k, gr, k);
+        rainbow(); say("3: slot 3 blue, others off"); show(k, k, b);
+        rainbow(); say("4: slot 1 red, slot 2 green, slot 3 blue"); show(r, gr, b);
+        g.write(R_SPEED, 0x02); g.write(R_MODE, 0x08);
+        say("done");
     }
 }

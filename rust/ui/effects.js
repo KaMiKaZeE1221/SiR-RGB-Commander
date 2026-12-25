@@ -113,6 +113,19 @@
       },
     },
     {
+      id: 'segments', name: 'Segments', category: 'Basic', icon: '◧',
+      params: [P.colors('colors', 'Colors', ['#ff0050', '#00c8ff']), P.range('repeat', 'Repeat', 1, 1, 12, 1, '×'), P.range('rotate', 'Shift', 0, 0, 100, 1, '%'), P.toggle('soft', 'Soft edges'), P.toggle('reverse', 'Reverse')],
+      render(s, { p }, out) {
+        const n = out.length, cs = p.colors, k = cs.length;
+        for (let i = 0; i < n; i++) {
+          let x = ((i + 0.5) / n) * p.repeat + p.rotate / 100;
+          if (p.reverse) x = -x;
+          x = ((x % 1) + 1) % 1;
+          out[i] = p.soft ? gradient(cs, x, true) : cs[Math.min(k - 1, Math.floor(x * k))];
+        }
+      },
+    },
+    {
       id: 'breathing', name: 'Breathing', category: 'Basic', icon: '◐',
       params: [P.colors('colors', 'Colors', ['#00c8ff', '#ff0080']), SPEED, P.range('floor', 'Minimum level', 0, 0, 60, 1, '%')],
       render(s, { t, p }, out) {

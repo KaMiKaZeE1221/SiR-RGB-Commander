@@ -1,16 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.9 - 2026-12-25
+## 1.0.0-alpha.11 - 2026-12-25
 
-- **Smooth GPU colours, properly fixed.** Hardware tests on an MSI RX 6800 XT Gaming X Trio showed that the card displays red, green and blue separately when they are written one after another, which made fades look stepped. The colour is now sent in a single write, and Aurora and every other effect fade smoothly on the card, like its built-in rainbow.
-
-## 1.0.0-alpha.8 - 2026-12-25
-
-- **GPU update rate controls the fades.** The MSI GPU fades a little on its own each time it gets a new colour, so a fast stream of colours looked stepped. Its Update rate on the Devices page now sets how often a colour is written (new 3 fps and 1 fps choices), so the card's own fades can join into one smooth transition.
-
-## 1.0.0-alpha.7 - 2026-12-25
-
-- **Smooth colour changes on the GPU.** The MSI GPU has a single LED, so streamed effects jumped from colour to colour on it. Its colour now eases towards each new frame (about 0.4 s to settle), giving slow fades like its built-in modes, for Aurora and every other streamed effect.
+- **New Segments effect.** Splits any zone into blocks of colour, for example half a fan red and half blue. Pick up to 8 colours, repeat the pattern (handy for several fans on one channel), shift it round, soften the edges or reverse it. Give a single zone its own effect from the Lighting page to split just that device.
+- **Smooth GPU fades, back on the card's own animation.** Hardware tests on an MSI RX 6800 XT Gaming X Trio showed that the card changes colour instantly and a stream of colours never fades smoothly on it, while its built-in Fade In is perfectly smooth. Aurora, Fire, Ocean, Color Wave, moving Gradient and similar effects use Fade In again, between the effect's colours. The GPU Update rate on the Devices page now also sets how often colours are written.
+- **GPU lighting is one colour.** The same tests showed the card's controller shows a single colour on all its LEDs in every mode, so it can't be split per LED.
 
 ## 1.0.0-alpha.6 - 2026-12-25
 
