@@ -78,6 +78,8 @@ SiR RGB Commander is an open-source Windows app, written in Rust, that controls 
 | HyperX Alloy Origins / 60 / 65 / Core, Alloy Elite 2, Origins 2 65, Eve 1800, Pulsefire Surge / FPS Pro / Core / Raid / Haste / Dart, Fury Ultra and Pulsefire Mat | USB HID | Untested |
 | Logitech G213, G815, G813 (per key), G203 LIGHTSYNC, G600 | USB HID | Untested |
 | Roccat Burst Core / Pro / Pro Air, Kone Pro / Pro Air / AIMO / XTD, Horde AIMO, Elo 7.1 | USB HID | Untested |
+| WLED, WiZ, LIFX, Yeelight, Govee (LAN API) and Elgato Light Strip, found on the home network | Network | Untested |
+| Philips Hue (through the bridge) and Nanoleaf, after pairing in Settings | Network | Untested |
 
 RAM, CPU coolers and fans wired to a motherboard header are lit through that header. The Hardware page lists everything else it finds and says plainly when a device has RGB that can't be controlled from software yet.
 

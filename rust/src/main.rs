@@ -95,7 +95,8 @@ fn connect() {
     std::thread::spawn(|| {
         let old = core().engine.take_hosts();
         close_hosts(old);
-        let (hosts, errors) = detect_all();
+        let net = net_config();
+        let (hosts, errors) = detect_all(net);
         let n: usize = hosts.iter().map(|h| h.infos.len()).sum();
         applog::log(&format!("devices: {n} connected{}", if errors.is_empty() { String::new() } else { format!("; errors: {}", errors.join(" | ")) }));
         { let mut c = core(); let Core { store, engine, .. } = &mut *c; engine.install(store, hosts, errors); emit("status", engine.status.clone()); }
@@ -105,13 +106,24 @@ fn connect() {
     });
 }
 
-fn detect_all() -> (Vec<Host>, Vec<String>) {
+fn net_hosts(s: &Value) -> Vec<String> { s["networkHosts"].as_str().unwrap_or("").split([',', ' ', ';']).map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).collect() }
+fn net_paired(s: &Value) -> Vec<drivers::Paired> {
+    s["networkPaired"].as_array().map(|a| a.iter().filter_map(|p| Some(drivers::Paired { ip: p["ip"].as_str()?.into(), kind: p["kind"].as_str()?.into(), token: p["token"].as_str()?.into() })).collect()).unwrap_or_default()
+}
+fn net_config() -> Option<drivers::NetCfg> {
+    let c = core();
+    if !c.store.setting_bool("networkLights") { return None; }
+    let s = c.store.settings();
+    Some(drivers::NetCfg { hosts: net_hosts(s), paired: net_paired(s) })
+}
+
+fn detect_all(net: Option<drivers::NetCfg>) -> (Vec<Host>, Vec<String>) {
     let lock = HID.get_or_init(|| Mutex::new(None));
     let mut g = lock.lock().unwrap_or_else(|e| e.into_inner());
     if g.is_none() { *g = hidapi::HidApi::new().ok(); } else if let Some(h) = g.as_mut() { let _ = h.refresh_devices(); }
     let mut errors = vec![];
     let Some(hid) = g.as_ref() else { return (vec![], vec!["USB HID could not be opened".into()]) };
-    let ctx = drivers::Ctx { hid, board_name: drivers::board_name() };
+    let ctx = drivers::Ctx { hid, board_name: drivers::board_name(), net };
     let mut hosts = vec![];
     // Every driver probes its own buses; they run side by side so one slow bus doesn't hold up the rest.
     let results: Vec<(&str, Vec<Detected>)> = std::thread::scope(|s| {
@@ -573,8 +585,23 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
             if has("audioGain") { if let Some(a) = AUDIO.get() { a.send(audio::Cmd::Gain(data["audioGain"].as_f64().unwrap_or(100.0) as f32 / 100.0)); } }
             if has("launchAtLogin") || has("startMinimized") { apply_login_item(); }
             if has("offWhenAway") { update_blank(); }
+            if has("networkLights") || has("networkHosts") { connect(); }
             push_state(); ok
         }
+        "network:pair" => {
+            let (hosts, known) = { let c = core(); let s = c.store.settings(); (net_hosts(s), net_paired(s)) };
+            let (new, msgs) = drivers::network::pair(&hosts, &known);
+            if !new.is_empty() {
+                let mut all: Vec<Value> = known.iter().chain(new.iter()).map(|p| json!({ "ip": p.ip, "kind": p.kind, "token": p.token })).collect();
+                all.dedup_by(|a, b| a["ip"] == b["ip"]);
+                core().store.set_settings(&json!({ "networkPaired": all, "networkLights": true }));
+                connect();
+            }
+            push_state();
+            toast(&msgs.join(". "), None);
+            Ok(json!({ "message": msgs.join(". ") }))
+        }
+        "network:forget" => { core().store.set_settings(&json!({ "networkPaired": [] })); connect(); push_state(); ok }
         "devices:report" => { shell_open(&format!("https://github.com/{}/issues/new?template=device-support.yml", updater::REPOSITORY)); ok }
         "apps:windows" => Ok(json!(apps::windows())),
         "apps:icon" => Ok(apps::icon(&sv(&data, "path"))),

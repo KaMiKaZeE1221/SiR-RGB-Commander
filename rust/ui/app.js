@@ -620,6 +620,9 @@
         <div class="srow"><div><b>Status</b><small>${S.st.status.connected ? `${devices().length} devices under control` : esc(S.st.status.error || 'Scanning…')}</small></div><div class="ctl"><button class="ghost small" id="sReconnect">Rescan devices</button></div></div>
         <div class="srow"><div><b>Built-in drivers</b><small>${esc((S.st.status.drivers || []).join(' · '))}</small></div></div>
         ${sw('autoReconnect', 'Reconnect automatically', 'Rescan when a supported device is plugged in or removed, and after the PC wakes from sleep')}
+        ${sw('networkLights', 'Network lights', 'Find WLED, WiZ, LIFX, Yeelight, Govee and Elgato Light Strip lights on your home network and control them with your PC lighting. Off by default, so the lights in your room are only taken over when you want that.')}
+        <div class="srow"><div><b>Network light addresses</b><small>Optional. IP addresses of lights that are not found automatically, separated by commas, for example 192.168.1.40, 192.168.1.41</small></div><div class="ctl"><input class="input" data-s="networkHosts" style="width:240px" placeholder="192.168.1.40" value="${esc(s.networkHosts || '')}"></div></div>
+        <div class="srow"><div><b>Philips Hue and Nanoleaf</b><small>These need pairing once. Press the link button on the Hue bridge, or hold the Nanoleaf power button for 5-7 seconds until it flashes, then click Pair within 30 seconds.${(s.networkPaired || []).length ? ` Paired: ${(s.networkPaired || []).map(p => `${p.kind === 'hue' ? 'Hue bridge' : 'Nanoleaf'} ${esc(p.ip)}`).join(', ')}.` : ''}</small><small id="pairMsg"></small></div><div class="ctl row"><button class="ghost small" id="netPair">Pair</button>${(s.networkPaired || []).length ? '<button class="ghost small" id="netForget">Forget</button>' : ''}</div></div>
         ${(S.st.status.errors || []).length ? `<div class="note" style="margin:0">${S.st.status.errors.map(esc).join('<br>')}</div>` : ''}
       </div>
       <div class="sgroup"><h3>Performance</h3>
@@ -661,6 +664,8 @@
     });
     renderKeybinds();
     $('#sReconnect').onclick = () => api.invoke('devices:rescan');
+    $('#netPair').onclick = async () => { $('#pairMsg').textContent = 'Looking for Hue bridges and Nanoleaf lights…'; const r = await api.invoke('network:pair'); $('#pairMsg').textContent = (r && r.message) || ''; };
+    if ($('#netForget')) $('#netForget').onclick = () => api.invoke('network:forget');
     $('#sFolder').onclick = () => api.invoke('config:folder');
     $('#sRelease').onclick = () => api.invoke('update:open');
     $('#updCheck').onclick = checkUpdates;

@@ -15,6 +15,7 @@ pub mod logitech_hidpp;
 pub mod msi_gpu_amd;
 pub mod nzxt_hue2;
 pub mod thermaltake_psu;
+pub mod network;
 pub mod roccat;
 pub mod logitech_keyboards;
 pub mod hyperx_mice;
@@ -39,7 +40,13 @@ pub mod amd_wraith_prism;
 pub struct Ctx<'a> {
     pub hid: &'a HidApi,
     pub board_name: String,
+    /// Addresses typed in Settings when network lights are turned on; None when they are off.
+    pub net: Option<NetCfg>,
 }
+
+pub struct NetCfg { pub hosts: Vec<String>, pub paired: Vec<Paired> }
+#[derive(Clone)]
+pub struct Paired { pub ip: String, pub kind: String, pub token: String }
 
 pub type DetectFn = fn(&Ctx) -> Vec<Detected>;
 
@@ -55,6 +62,7 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("Corsair Lighting Node", corsair_lighting_node::detect),
     ("NZXT Hue 2", nzxt_hue2::detect),
     ("Gigabyte RGB Fusion 2", gigabyte_fusion2::detect),
+    ("Network lights", network::detect),
     ("Roccat", roccat::detect),
     ("Logitech keyboards and mice", logitech_keyboards::detect),
     ("HyperX mice and mats", hyperx_mice::detect),
