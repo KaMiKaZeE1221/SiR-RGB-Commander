@@ -162,6 +162,17 @@ impl Engine {
         })).collect())
     }
 
+    /// Battery levels by device key, for the devices that report one.
+    pub fn batteries(&self) -> Value {
+        let mut o = serde_json::Map::new();
+        for d in &self.devices {
+            let Some(h) = self.hosts.get(d.host) else { continue };
+            let b = h.stats.lock().ok().and_then(|s| s.get(d.local).and_then(|x| x.battery));
+            if let Some(b) = b { o.insert(d.key.clone(), json!({ "percent": b.percent, "charging": b.charging, "name": d.info.name })); }
+        }
+        Value::Object(o)
+    }
+
     pub fn stats(&self) -> Value {
         Value::Array(self.hosts.iter().map(|h| {
             let s = h.stats.lock().map(|s| s.clone()).unwrap_or_default();

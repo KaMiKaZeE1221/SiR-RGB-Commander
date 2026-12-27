@@ -577,3 +577,29 @@ pub fn glow(p: &egui::Painter, center: Pos2, radius: Vec2, c: Color32, strength:
     }
     p.add(Shape::mesh(m));
 }
+
+/// Colour for a battery level: red at 15 % and under, amber up to 40 %, green above; the accent while charging.
+pub fn battery_color(pct: u64, charging: bool) -> Color32 { if charging { accent() } else if pct <= 15 { BAD } else if pct <= 40 { WARN } else { OK } }
+
+/// A small battery drawn with its fill level, and the percentage after it, right-aligned to `right` on `y`.
+/// Returns the width used.
+pub fn paint_battery(p: &egui::Painter, right: f32, y: f32, pct: u64, charging: bool, size: f32) -> f32 {
+    let c = battery_color(pct, charging);
+    let txt = format!("{pct}%");
+    let g = p.layout_no_wrap(txt, semi(size), c);
+    let tw = g.size().x;
+    p.galley(egui::pos2(right - tw, y - g.size().y / 2.0), g, c);
+    let (bw, bh) = (size * 1.55, size * 0.8);
+    let body = egui::Rect::from_min_size(egui::pos2(right - tw - 6.0 - bw - 2.0, y - bh / 2.0), egui::vec2(bw, bh));
+    p.rect_stroke(body, 2.0, egui::Stroke::new(1.2, c), egui::StrokeKind::Inside);
+    p.rect_filled(egui::Rect::from_min_size(egui::pos2(body.right(), y - bh * 0.22), egui::vec2(2.0, bh * 0.44)), 1.0, c);
+    let inner = body.shrink(2.4);
+    p.rect_filled(egui::Rect::from_min_size(inner.min, egui::vec2(inner.width() * (pct.min(100) as f32 / 100.0).max(0.08), inner.height())), 1.0, c);
+    if charging {
+        // a small bolt over the body
+        let m = body.center();
+        let s = bh * 0.42;
+        p.add(egui::Shape::convex_polygon(vec![egui::pos2(m.x + s * 0.2, m.y - s), egui::pos2(m.x - s * 0.55, m.y + s * 0.15), egui::pos2(m.x - s * 0.05, m.y + s * 0.15), egui::pos2(m.x - s * 0.2, m.y + s), egui::pos2(m.x + s * 0.55, m.y - s * 0.15), egui::pos2(m.x + s * 0.05, m.y - s * 0.15)], DEEP, egui::Stroke::NONE));
+    }
+    tw + 6.0 + bw + 2.0
+}

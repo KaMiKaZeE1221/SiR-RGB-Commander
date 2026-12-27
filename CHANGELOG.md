@@ -3,6 +3,7 @@
 ## 1.0.5-beta - 2026-12-27
 
 - **ASUS wireless keyboards are detected.** A ROG keyboard such as the Strix Scope II 96 Wireless, connected through the ROG Omni receiver or over Bluetooth, is now found and driven through Windows Dynamic Lighting. It shows as "Keyboard on ROG Omni Receiver". The keyboard needs the Omni receiver firmware update from ASUS, and Armoury Crate should be closed. If Windows Dynamic Lighting is switched on for the keyboard, turn it off for that device in Settings so the app can take it.
+- **Battery levels for wireless devices.** Wireless Logitech mice and keyboards (through a Lightspeed receiver or Bluetooth), wireless Razer mice and keyboards, and any Bluetooth device Windows knows the battery of, including the ROG keyboard over Bluetooth, now show their battery on the Devices page and next to the device in Lighting. The level is read about once a minute, it shows in your accent colour while charging, and the app warns you once when a device drops to 15%. A keyboard on the ROG Omni receiver doesn't report its battery to the app yet.
 
 ## 1.0.4-beta - 2026-12-27
 

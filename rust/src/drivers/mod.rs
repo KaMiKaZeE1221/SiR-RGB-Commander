@@ -166,3 +166,30 @@ pub fn hid_xfer(dev: &HidDevice, bytes: &[u8], len: usize, read_ms: i32) -> Vec<
 pub fn hid_match(d: &hidapi::DeviceInfo, iface: i32, page: u16, usage: u16) -> bool {
     d.usage_page() == page && d.usage() == usage && (d.interface_number() == iface || d.interface_number() < 0)
 }
+
+/// Battery level Windows shows for a Bluetooth device (the one in Settings > Bluetooth & devices), found by walking
+/// up from its HID interface to the Bluetooth device node. Only for HID paths that are on Bluetooth.
+pub fn bt_battery(hid_path: &str) -> Option<u8> {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{CM_Get_DevNode_PropertyW, CM_Get_Parent, CM_Locate_DevNodeW, CM_LOCATE_DEVNODE_NORMAL, CR_SUCCESS};
+    use windows_sys::Win32::Devices::Properties::{DEVPROPKEY, DEVPROP_TYPE_BYTE};
+    let up = hid_path.to_ascii_uppercase();
+    if !(up.contains("{00001812-") || up.contains("BTHENUM") || up.contains("BTHLE")) { return None; }
+    // \\?\HID#...#{interface guid}  ->  HID\...
+    let id = hid_path.trim_start_matches("\\\\?\\");
+    let id = match id.rfind("#{") { Some(i) => &id[..i], None => id };
+    let id: Vec<u16> = id.replace('#', "\\").encode_utf16().chain(Some(0)).collect();
+    // DEVPKEY_Bluetooth_Battery {104EA319-6EE2-4701-BD47-8DDBF425BBE5}, 2
+    let key = DEVPROPKEY { fmtid: windows_sys::core::GUID::from_u128(0x104EA319_6EE2_4701_BD47_8DDBF425BBE5), pid: 2 };
+    unsafe {
+        let mut node = 0u32;
+        if CM_Locate_DevNodeW(&mut node, id.as_ptr(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS { return None; }
+        for _ in 0..5 {
+            let (mut ty, mut val, mut size) = (0u32, 0u8, 1u32);
+            if CM_Get_DevNode_PropertyW(node, &key, &mut ty, &mut val, &mut size, 0) == CR_SUCCESS && ty == DEVPROP_TYPE_BYTE && val <= 100 { return Some(val); }
+            let mut parent = 0u32;
+            if CM_Get_Parent(&mut parent, node, 0) != CR_SUCCESS { return None; }
+            node = parent;
+        }
+    }
+    None
+}

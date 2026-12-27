@@ -8,7 +8,7 @@
 //! Lamps are ordered left to right (then top to bottom) so sweeping effects cross the device.
 //! If Windows "Dynamic Lighting" is switched on for the device, Windows may hold it; turn it off in Settings.
 use super::{path_of, Ctx};
-use crate::device::{Detected, Device, Info, Mode, Rgb, Zone};
+use crate::device::{Battery, Detected, Device, Info, Mode, Rgb, Zone};
 use hidapi::HidDevice;
 use std::collections::HashMap;
 
@@ -55,6 +55,8 @@ impl Lamp {
 impl Device for Lamp {
     fn info(&self) -> &Info { &self.info }
     fn info_mut(&mut self) -> &mut Info { &mut self.info }
+    // Dynamic Lighting has no battery report of its own; over Bluetooth, Windows knows the level.
+    fn battery(&mut self) -> Option<Battery> { super::bt_battery(self.info.location.trim_start_matches("HID: ")).map(|p| Battery { percent: p, charging: false }) }
     fn set_direct(&mut self) { self.control(0); self.last = None; }
     fn set_colors(&mut self, colors: &[Rgb]) {
         if self.last.as_deref() == Some(colors) { return; }

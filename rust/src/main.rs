@@ -84,7 +84,7 @@ pub fn full_state(c: &Core) -> Value {
     json!({
         "settings": c.store.settings(), "activeProfile": c.store.active(), "profiles": c.store.profile_names(), "profile": c.store.profile(),
         "status": c.engine.status, "audio": c.audio_state, "keybinds": c.store.keybinds(), "defaultKeybinds": store::default_keybinds(),
-        "hotkeyFailures": c.hotkey_failures, "devices": preview_devices().unwrap_or_else(|| c.engine.summary()), "summaries": summaries, "version": env!("CARGO_PKG_VERSION"),
+        "hotkeyFailures": c.hotkey_failures, "devices": preview_devices().unwrap_or_else(|| c.engine.summary()), "battery": preview_battery().unwrap_or_else(|| c.engine.batteries()), "summaries": summaries, "version": env!("CARGO_PKG_VERSION"),
     })
 }
 
@@ -305,6 +305,7 @@ fn engine_loop() {
     std::thread::Builder::new().name("engine".into()).spawn(|| {
         let mut next = Instant::now();
         let mut diag = Instant::now();
+        let (mut bat_check, mut bat_last, mut warned) = (Instant::now(), Value::Null, std::collections::HashSet::<String>::new());
         loop {
             let (out, fps) = {
                 let mut c = core();
@@ -320,6 +321,20 @@ fn engine_loop() {
             if let Some(f) = out.frame { if VISIBLE.load(Ordering::Relaxed) { emit("frame", f); } }
             if let Some(n) = out.needs { set_needs(n); }
             if diag.elapsed() >= Duration::from_secs(10) { diag = Instant::now(); write_diagnostics(); }
+            if bat_check.elapsed() >= Duration::from_secs(5) && !preview_only() {
+                bat_check = Instant::now();
+                let b = core().engine.batteries();
+                if b != bat_last {
+                    // Warn once when a wireless device drops to 15 % without a charger; again only after it has charged.
+                    if let Some(o) = b.as_object() { for (k, v) in o {
+                        let (p, ch) = (v["percent"].as_u64().unwrap_or(100), v["charging"] == json!(true));
+                        if p <= 15 && !ch { if warned.insert(k.clone()) { toast(&format!("{} battery is low ({p}%)", v["name"].as_str().unwrap_or("Device")), None); } }
+                        else if p > 25 || ch { warned.remove(k); }
+                    } }
+                    bat_last = b.clone();
+                    emit("battery", b);
+                }
+            }
             let g = GAMING_FPS.load(Ordering::Relaxed);
             let fps = if out.idle { 4 } else if g > 0 { fps.min(g) } else { fps };
             next += Duration::from_micros(1_000_000 / fps);
@@ -687,6 +702,12 @@ pub fn start_backend(ctx: eframe::egui::Context) {
 /// next to a running copy, for checking the interface. Pair it with APPDATA pointing at a copy of the settings.
 pub fn preview_only() -> bool { std::env::var_os("SIRGB_PREVIEW").is_some() }
 /// In preview mode, SIRGB_PREVIEW_DEVICES=<file.json> shows a saved device list instead of an empty one.
+/// Preview only: battery levels to show, from SIRGB_PREVIEW_BATTERY (JSON keyed by device key).
+fn preview_battery() -> Option<Value> {
+    if !preview_only() { return None; }
+    serde_json::from_str(&std::env::var("SIRGB_PREVIEW_BATTERY").ok()?).ok()
+}
+
 fn preview_devices() -> Option<Value> {
     if !preview_only() { return None; }
     serde_json::from_str(&std::fs::read_to_string(std::env::var_os("SIRGB_PREVIEW_DEVICES")?).ok()?).ok()

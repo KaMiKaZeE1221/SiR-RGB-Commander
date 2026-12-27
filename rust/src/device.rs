@@ -119,6 +119,8 @@ pub trait Device: Send {
     }
     /// Called about once a second (keep-alive for controllers that time out).
     fn idle(&mut self) {}
+    /// Battery level of a wireless device, read about once a minute. None when it has no battery or can't say.
+    fn battery(&mut self) -> Option<Battery> { None }
     /// True while the device is still fading towards its last colours; it then gets tick() about every frame.
     fn easing(&self) -> bool { false }
     fn tick(&mut self) {}
@@ -147,6 +149,13 @@ pub enum Msg {
 pub struct Stats {
     pub sends: u64,
     pub ms: f64,
+    pub battery: Option<Battery>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+pub struct Battery {
+    pub percent: u8,
+    pub charging: bool,
 }
 
 pub struct Host {
@@ -172,6 +181,7 @@ fn run(mut devices: Vec<Box<dyn Device>>, rx: Receiver<Msg>, stats: std::sync::A
     let mut pending: HashMap<usize, Vec<Rgb>> = HashMap::new();
     let mut last: Vec<Option<Instant>> = vec![None; devices.len()];
     let mut last_idle = Instant::now();
+    let mut next_battery = Instant::now() + Duration::from_secs(4);
     loop {
         // Wait for the next message, or until the earliest pending frame is due.
         let now = Instant::now();
@@ -226,6 +236,12 @@ fn run(mut devices: Vec<Box<dyn Device>>, rx: Receiver<Msg>, stats: std::sync::A
         if last_idle.elapsed() >= Duration::from_secs(1) {
             last_idle = Instant::now();
             for d in devices.iter_mut() { d.idle(); }
+        }
+        // Battery levels change slowly: read them a few seconds after start, then once a minute.
+        if Instant::now() >= next_battery {
+            next_battery = Instant::now() + Duration::from_secs(60);
+            let levels: Vec<Option<Battery>> = devices.iter_mut().map(|d| d.battery()).collect();
+            if let Ok(mut s) = stats.lock() { for (s, b) in s.iter_mut().zip(levels) { s.battery = b; } }
         }
     }
 }

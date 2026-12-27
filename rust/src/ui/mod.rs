@@ -323,6 +323,7 @@ impl App {
                     if prev != self.st["activeProfile"] { self.edits.clear(); }
                 }
                 "status" => { self.st["status"] = v; }
+                "battery" => { self.st["battery"] = v; }
                 "toast" => { let e = v["kind"].as_str() == Some("error"); self.toast(v["text"].as_str().unwrap_or(""), e); }
                 "audioState" => { self.st["audio"] = v; self.audio_devices = None; }
                 "update:progress" => {

@@ -104,6 +104,14 @@ fn device_card(app: &mut App, ui: &mut Ui, d: &Value) {
                         app.call("device:identify", json!(key));
                         app.toast(format!("Flashing {}", d["name"].as_str().unwrap_or("")), false);
                     }
+                    let b = &app.st["battery"][key.as_str()];
+                    if let Some(pct) = b["percent"].as_u64() {
+                        let charging = b["charging"] == json!(true);
+                        ui.add_space(4.0);
+                        let (r, resp) = ui.allocate_exact_size(vec2(64.0, 28.0), egui::Sense::hover());
+                        paint_battery(ui.painter(), r.right(), r.center().y, pct, charging, 12.5);
+                        resp.on_hover_text(if charging { format!("Battery {pct}%, charging") } else { format!("Battery {pct}%") });
+                    }
                 });
             });
         });

@@ -4,7 +4,7 @@
 //! The G633 / G635 / G733 / G935 headsets answer the same HID++ requests on their page FF43 (usage 0202) interface.
 
 use super::{hid_read, path_of, Ctx};
-use crate::device::{color_mode, flag, sleep_ms, Detected, Device, HwOpts, Info, Mode, Rgb, Zone};
+use crate::device::{color_mode, flag, sleep_ms, Battery, Detected, Device, HwOpts, Info, Mode, Rgb, Zone};
 use hidapi::HidDevice;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -31,7 +31,11 @@ const FX_BREATHING: i32 = 0x000A;
 #[derive(Clone)]
 struct Lz { zone: u8, loc: u16, fx: Vec<(u8, i32)> }
 
-struct Logi { dev: Arc<Mutex<HidDevice>>, idx: u8, rgb: u8, v2: bool, lz: Vec<Lz>, info: Info, direct: bool, last: Vec<Option<Rgb>> }
+/// Battery features, as documented by Solaar: 0x1004 Unified Battery and the older 0x1000 Battery Status.
+#[derive(Clone, Copy)]
+enum Bat { None, Unified(u8), Status(u8) }
+
+struct Logi { dev: Arc<Mutex<HidDevice>>, idx: u8, rgb: u8, v2: bool, lz: Vec<Lz>, info: Info, direct: bool, last: Vec<Option<Rgb>>, bat: Bat }
 
 fn req(dev: &HidDevice, idx: u8, feature: u8, cmd: u8, data: &[u8], timeout: u64) -> Option<Vec<u8>> {
     let mut b = [0u8; 20];
@@ -106,7 +110,7 @@ impl Logi {
     }
 
     fn open(dev: Arc<Mutex<HidDevice>>, d: &hidapi::DeviceInfo, idx: u8) -> Result<Logi, String> {
-        let mut l = Logi { dev, idx, rgb: 0, v2: false, lz: vec![], info: Info::default(), direct: false, last: vec![] };
+        let mut l = Logi { dev, idx, rgb: 0, v2: false, lz: vec![], info: Info::default(), direct: false, last: vec![], bat: Bat::None };
         let f70 = l.feature(0x8070);
         let f71 = if f70 != 0 { 0 } else { l.feature(0x8071) };
         if f70 == 0 && f71 == 0 { return Err("no RGB lighting feature".into()); }
@@ -119,6 +123,7 @@ impl Logi {
         let kind = if up.contains("KEYBOARD") || ["G213", "G413", "G512", "G513", "G613", "G713", "G715", "G813", "G815", "G910", "G915"].iter().any(|k| up.contains(k)) { "Keyboard" }
             else if up.contains("HEADSET") || ["G433", "G633", "G635", "G733", "G933", "G935"].iter().any(|k| up.contains(k)) { "Headset" }
             else if up.contains("POWERPLAY") { "Mousemat" } else { "Mouse" };
+        l.bat = match l.feature(0x1004) { 0 => match l.feature(0x1000) { 0 => Bat::None, f => Bat::Status(f) }, f => Bat::Unified(f) };
         l.lz = if l.v2 { l.clusters_8071() } else { l.zones_8070() };
         if l.lz.is_empty() { return Err("No lighting zones reported".into()); }
         let zones = if l.lz.len() > 2 { vec![Zone::fixed("Lighting", 1, l.lz.len())] } else {
@@ -145,6 +150,23 @@ impl Logi {
 impl Device for Logi {
     fn info(&self) -> &Info { &self.info }
     fn info_mut(&mut self) -> &mut Info { &mut self.info }
+    fn battery(&mut self) -> Option<Battery> {
+        match self.bat {
+            Bat::None => None,
+            // get_status: state of charge %, level flags (1 critical, 2 low, 4 good, 8 full), charging (1, 2 charging, 3 full), external power
+            Bat::Unified(f) => {
+                let r = self.rq(f, 0x10, &[], 250)?;
+                let pct = if r[0] > 0 { r[0] } else if r[1] & 8 != 0 { 90 } else if r[1] & 4 != 0 { 50 } else if r[1] & 2 != 0 { 20 } else if r[1] & 1 != 0 { 5 } else { return None };
+                Some(Battery { percent: pct.min(100), charging: matches!(r[2], 1..=3) })
+            }
+            // get_battery_level_status: discharge level %, next level, status (1 recharging, 2 almost full, 3 full, 4 slow recharge)
+            Bat::Status(f) => {
+                let r = self.rq(f, 0x00, &[], 250)?;
+                if r[0] == 0 { return None; }
+                Some(Battery { percent: r[0].min(100), charging: matches!(r[2], 1..=4) })
+            }
+        }
+    }
     fn set_direct(&mut self) {
         if self.v2 { self.rq(self.rgb, 0x50, &[1, 3, 5], 300); } else { self.rq(self.rgb, 0x80, &[1, 1], 300); }
         self.direct = true; self.last = vec![None; self.lz.len()];

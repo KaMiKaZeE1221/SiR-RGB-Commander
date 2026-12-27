@@ -7,7 +7,7 @@
 //!   Older single-LED devices use 03 01 00 <led> R G B and 03 02 00 <led> 00.
 //! Wireless devices paired through a Razer dongle other than their own are not listed yet.
 use super::{path_of, Ctx};
-use crate::device::{sleep_ms, Detected, Device, Info, Mode, Rgb, Zone};
+use crate::device::{sleep_ms, Battery, Detected, Device, Info, Mode, Rgb, Zone};
 use hidapi::HidDevice;
 
 struct D { name: &'static str, pid: u16, kind: &'static str, matrix: u8, txid: u8, rows: usize, cols: usize, iface: i32, page: u16, usage: u16, zones: &'static [(&'static str, u32, usize)] }
@@ -244,6 +244,16 @@ impl Razer {
             },
         }
     }
+    /// Ask the device something and read its answer: status 02 is success, and the class and command come back as sent.
+    fn query(&self, class: u8, cmd: u8, size: u8) -> Option<[u8; 91]> {
+        self.send_sized(class, cmd, size, &[]);
+        sleep_ms(8);
+        let mut b = [0u8; 91];
+        b[0] = self.report_id;
+        let n = self.dev.get_feature_report(&mut b).ok()?;
+        if n < 11 || b[1] != 0x02 || b[7] != class || b[8] != cmd { return None; }
+        Some(b)
+    }
     fn led(&self, id: u8, rgb: &[u8]) { self.send(0x03, 0x01, &[0x00, id, rgb[0], rgb[1], rgb[2]]); }
     fn custom_mode(&self) {
         match self.d.matrix {
@@ -264,6 +274,13 @@ impl Razer {
 impl Device for Razer {
     fn info(&self) -> &Info { &self.info }
     fn info_mut(&mut self) -> &mut Info { &mut self.info }
+    /// Battery level (class 07, command 80) and charging state (07 84), as openrazer reads them: argument 1 is 0-255 and 0 / 1.
+    fn battery(&mut self) -> Option<Battery> {
+        if !self.d.name.contains("Wireless") { return None; }
+        let lvl = self.query(0x07, 0x80, 0x02)?[10];
+        let charging = self.query(0x07, 0x84, 0x02).map(|b| b[10] == 1).unwrap_or(false);
+        Some(Battery { percent: ((lvl as u32 * 100 + 127) / 255) as u8, charging })
+    }
     fn set_direct(&mut self) { self.last = None; }
     fn set_colors(&mut self, colors: &[Rgb]) {
         if self.last.as_deref() == Some(colors) { return; }

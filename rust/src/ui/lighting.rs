@@ -229,7 +229,9 @@ fn targets_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
                     let (hr, _) = ui.allocate_exact_size(vec2(w, 16.0), Sense::hover());
                     let p = ui.painter();
                     let state = if ctl { "" } else if mode == "hardware" { "HW MODE" } else { "OFF" };
-                    let sw = if state.is_empty() { 0.0 } else { p.text(pos2(hr.right() - 4.0, hr.center().y), Align2::RIGHT_CENTER, state, bold(9.5), TEXT3).width() + 8.0 };
+                    let mut sw = if state.is_empty() { 0.0 } else { p.text(pos2(hr.right() - 4.0, hr.center().y), Align2::RIGHT_CENTER, state, bold(9.5), TEXT3).width() + 8.0 };
+                    let b = &app.st["battery"][d["key"].as_str().unwrap_or("")];
+                    if let Some(pct) = b["percent"].as_u64() { sw += paint_battery(p, hr.right() - 4.0 - sw, hr.center().y, pct, b["charging"] == json!(true), 9.5) + 8.0; }
                     let name = d["name"].as_str().unwrap_or("").to_uppercase();
                     let g = truncate(p, &name, bold(9.5), hr.width() - 8.0 - sw);
                     p.galley_with_override_text_color(pos2(hr.left() + 4.0, hr.center().y - g.size().y / 2.0), g, TEXT3);
