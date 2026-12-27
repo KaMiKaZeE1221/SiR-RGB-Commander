@@ -695,9 +695,20 @@ fn arr(v: &Value) -> Vec<Value> { match v { Value::Null => vec![], Value::Array(
 fn s(v: &Value) -> String { match v { Value::Null => String::new(), Value::String(s) => s.clone(), x => x.to_string() } }
 fn gb(v: &Value) -> i64 { (v.as_f64().unwrap_or(0.0) / 1073741824.0).round() as i64 }
 
+/// Some(true): the part number names an RGB kit. None: it can't tell. G.Skill DDR4 / DDR5 modules store only the
+/// base part number (F5-7200J3445G16G), without the -TZ5RK / -RS5K ending that says which kit it is, so the
+/// same number can be a Trident Z5 RGB or a plain Ripjaws. Some(false): no sign of RGB.
+fn ram_rgb(part: &str) -> Option<bool> {
+    let p = part.trim().to_uppercase();
+    if ["-RS", "-RIS", "RIPJAWS", "-RV", "-AO", "-FX"].iter().any(|k| p.contains(k)) { return Some(false); }
+    if ram_has_rgb(&p) { return Some(true); }
+    if p.starts_with("F4-") || p.starts_with("F5-") { return None; }
+    Some(false)
+}
+
 fn ram_has_rgb(part: &str) -> bool {
     let p = part.to_uppercase();
-    if ["TZR", "TRZ", "TRIDENT", "ROYAL", "NEO"].iter().any(|k| p.contains(k)) { return true; }
+    if ["TZR", "TRZ", "TZ5R", "TZ5N", "TRIDENT", "ROYAL", "NEO"].iter().any(|k| p.contains(k)) { return true; }
     if ["CMW", "CMH", "CMG", "CMT", "CMN"].iter().any(|k| p.starts_with(k)) { return true; } // Corsair Vengeance RGB / Dominator
     if p.starts_with("KF") && (p.ends_with('A') || p.contains("AK")) { return true; } // Kingston Fury Beast RGB
     false
@@ -734,11 +745,14 @@ pub fn scan(controllers: &Value) -> Value {
             "note": ctl.map(|c| format!("Built-in driver: \"{}\" ({} LEDs, {} modes)", s(&c["name"]), c["ledCount"], c["modes"].as_array().map(|m| m.len()).unwrap_or(0))).unwrap_or("No RGB controller detected for this card".into()) }));
     }
     for m in arr(&raw["ram"]) {
-        let rgb = ram_has_rgb(&s(&m["PartNumber"]));
+        let rgb = ram_rgb(&s(&m["PartNumber"]));
         let ctl = find(&|c| c["type"] == "DRAM");
         items.push(json!({ "category": "Memory", "name": format!("{} {}", s(&m["Manufacturer"]), s(&m["PartNumber"]).trim()), "detail": format!("{} GB · {} · {} MT/s", gb(&m["Capacity"]), s(&m["DeviceLocator"]), s(&m["ConfiguredClockSpeed"])),
-            "rgb": if ctl.is_some() { "controlled" } else if rgb { "unknown" } else { "none" },
-            "note": if ctl.is_some() { "Built-in driver" } else if rgb { "This part number suggests RGB, but there is no built-in driver for it yet." } else { "This kit has no LEDs (e.g. G.Skill Ripjaws V uses a plain heatspreader)." } }));
+            "rgb": if ctl.is_some() { "controlled" } else if rgb == Some(false) { "none" } else { "unknown" },
+            "note": if ctl.is_some() { "Built-in driver" }
+                else if rgb == Some(true) { "This part number suggests RGB, but the app can't control memory lighting yet." }
+                else if rgb.is_none() { "The module only reports its base part number, so the app can't tell whether this kit has RGB (it could be a Trident Z5 RGB or a plain Ripjaws). The app can't control memory lighting yet." }
+                else { "The part number shows no sign of RGB. If the sticks do light up, the app can't control memory lighting yet." } }));
     }
     for snd in arr(&raw["sound"]) {
         let name = s(&snd["Name"]);
