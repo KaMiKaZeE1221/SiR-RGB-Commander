@@ -42,12 +42,14 @@ pub fn run(start_hidden: bool) -> Result<(), String> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("SiR RGB Commander")
         .with_app_id("com.sir.rgbcommander")
-        .with_inner_size([1440.0, 900.0])
+        .with_inner_size(std::env::var("SIRGB_PREVIEW_SIZE").ok().filter(|_| crate::preview_only()).and_then(|s| { let (w, h) = s.split_once('x')?; Some([w.parse().ok()?, h.parse().ok()?]) }).unwrap_or([1440.0f32, 900.0]))
         .with_min_inner_size([1120.0, 720.0])
         .with_decorations(false)
         .with_visible(!start_hidden);
     if let Some(icon) = window_icon() { viewport = viewport.with_icon(icon); }
-    let options = |renderer| eframe::NativeOptions { viewport: viewport.clone(), renderer, persist_window: true, ..Default::default() };
+    // The preview copy keeps its window state in a folder of its own, so it never changes the real one.
+    let ppath = if crate::preview_only() { Some(std::env::temp_dir().join("sirgb-preview")) } else { None };
+    let options = |renderer| eframe::NativeOptions { viewport: viewport.clone(), renderer, persist_window: !crate::preview_only(), persistence_path: ppath.clone(), ..Default::default() };
     let made = std::rc::Rc::new(std::cell::Cell::new(false));
     let creator = |made: std::rc::Rc<std::cell::Cell<bool>>| -> eframe::AppCreator<'static> {
         Box::new(move |cc| {
@@ -325,9 +327,13 @@ impl App {
                 "audioState" => { self.st["audio"] = v; self.audio_devices = None; }
                 "update:progress" => {
                     self.update_progress = Some((v["done"].as_f64().unwrap_or(0.0), v["total"].as_f64().unwrap_or(0.0)));
-                    if v["installing"] == json!(true) { if let Some(u) = self.update.as_mut() { u["busy"] = json!("Starting the installer…"); } }
+                    if v["installing"] == json!(true) { if let Some(u) = self.update.as_mut().filter(|u| u.is_object()) { u["busy"] = json!("Starting the installer…"); } }
                 }
-                "update:available" => { self.update = Some(v); }
+                // The backend sends just the new version number here.
+                "update:available" => {
+                    let ver = v.as_str().map(String::from).unwrap_or_else(|| v["latestVersion"].as_str().unwrap_or("").to_string());
+                    if !self.update.as_ref().map(|u| u["busy"].is_string()).unwrap_or(false) { self.update = Some(json!({ "ok": true, "updateAvailable": true, "latestVersion": ver })); }
+                }
                 "win:show" => self.show(ctx),
                 _ => {}
             }
@@ -367,7 +373,7 @@ impl App {
             Tag::Pair => { self.pair_msg = r.map(|v| v["message"].as_str().unwrap_or("").to_string()).unwrap_or_else(|e| e); }
             Tag::UpdCheck => { self.update = Some(r.unwrap_or_else(|e| json!({ "ok": false, "error": e }))); }
             Tag::UpdInstall => {
-                if let Err(e) = r { if let Some(u) = self.update.as_mut() { u["busy"] = Value::Null; u["ok"] = json!(false); u["error"] = json!(e); } self.update_progress = None; }
+                if let Err(e) = r { if let Some(u) = self.update.as_mut() { if !u.is_object() { *u = json!({}); } u["busy"] = Value::Null; u["ok"] = json!(false); u["error"] = json!(e); } self.update_progress = None; }
             }
             Tag::Export { report } => {
                 self.exporting = false;

@@ -38,7 +38,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         return;
     }
     let avail = ui.available_width();
-    let cols = ((avail + 14.0) / 534.0).floor().max(1.0) as usize;
+    let cols = ((avail + 14.0) / 574.0).floor().max(1.0) as usize;
     let w = (avail - 14.0 * (cols - 1) as f32) / cols as f32;
     for row in devs.chunks(cols) {
         ui.horizontal_top(|ui| {
@@ -97,7 +97,7 @@ fn device_card(app: &mut App, ui: &mut Ui, d: &Value) {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.add_space(2.0);
                     ui.label(RichText::new(d["name"].as_str().unwrap_or("")).font(semi(15.0)).color(TEXT));
-                    ui.add(egui::Label::new(RichText::new(format!("{} · {} · {} LEDs · {} modes", d["vendor"].as_str().unwrap_or(""), d["type"].as_str().unwrap_or(""), d["ledCount"], modes.len())).font(font(12.0)).color(TEXT3)).truncate());
+                    ui.add(egui::Label::new(RichText::new({ let n = d["ledCount"].as_u64().unwrap_or(0); format!("{} · {} · {n} LED{} · {} mode{}", d["vendor"].as_str().unwrap_or(""), d["type"].as_str().unwrap_or(""), if n == 1 { "" } else { "s" }, modes.len(), if modes.len() == 1 { "" } else { "s" }) }).font(font(12.0)).color(TEXT3)).truncate());
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if button(ui, "Identify", Btn::Ghost, true).on_hover_text("Flash this device white").clicked() {
@@ -174,7 +174,11 @@ fn device_card(app: &mut App, ui: &mut Ui, d: &Value) {
                 ui.spacing_mut().item_spacing.x = 14.0;
                 let meta = |ui: &mut Ui, k: &str, v: &str| {
                     if v.is_empty() { return; }
-                    ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; ui.label(RichText::new(k).font(semi(11.0)).color(TEXT2)); ui.add(egui::Label::new(RichText::new(v).font(font(11.0)).color(TEXT3)));});
+                    // One label per item, so a long location wraps inside the card instead of widening it.
+                    let mut job = egui::text::LayoutJob::default();
+                    job.append(k, 0.0, egui::TextFormat::simple(semi(11.0), TEXT2));
+                    job.append(v, 5.0, egui::TextFormat::simple(font(11.0), TEXT3));
+                    ui.add(egui::Label::new(job).wrap());
                 };
                 let loc = d["location"].as_str().unwrap_or("");
                 let loc = if loc.chars().count() > 48 { format!("{}…", loc.chars().take(48).collect::<String>()) } else { loc.to_string() };
@@ -250,6 +254,9 @@ fn hw_box(app: &mut App, ui: &mut Ui, d: &Value, cfg: &Value, hw_modes: &[Value]
     });
 }
 
+/// A one-line grey note that never wraps (inside the zone table, where wrapping squeezed it to a letter per line).
+fn note1(ui: &mut Ui, text: &str) { ui.add(egui::Label::new(RichText::new(text).font(font(12.0)).color(TEXT3)).extend()); }
+
 fn zones_table(app: &mut App, ui: &mut Ui, d: &Value) {
     let key = d["key"].as_str().unwrap_or("").to_string();
     let zones = d["zones"].as_array().cloned().unwrap_or_default();
@@ -264,7 +271,7 @@ fn zones_table(app: &mut App, ui: &mut Ui, d: &Value) {
                 let (min, max) = if fixed { (1, 300) } else { (z["min"].as_i64().unwrap_or(0), z["max"].as_i64().unwrap_or(0)) };
                 let ek = format!("zone:{key}:{zname}");
                 let mut s = app.edits.get(&ek).cloned().unwrap_or_else(|| z["count"].to_string());
-                let r = ui.add(egui::TextEdit::singleline(&mut s).desired_width(64.0).margin(egui::Margin::symmetric(8, 4)));
+                let r = ui.add(egui::TextEdit::singleline(&mut s).desired_width(48.0).margin(egui::Margin::symmetric(8, 0)).min_size(vec2(64.0, 28.0)).align(egui::Align2::LEFT_CENTER));
                 if r.changed() { app.edits.insert(ek.clone(), s.clone()); }
                 if r.lost_focus() {
                     app.edits.remove(&ek);
@@ -277,12 +284,12 @@ fn zones_table(app: &mut App, ui: &mut Ui, d: &Value) {
                 }
                 if fixed {
                     if z["virtual"].as_bool().unwrap_or(false) {
-                        muted(ui, &format!("custom · hardware has {}", z["physical"]));
+                        note1(ui, &format!("custom · hardware has {}", z["physical"]));
                         if ui.add(egui::Label::new(RichText::new("reset").font(font(12.0)).color(accent())).sense(egui::Sense::click())).clicked() {
                             app.spawn("zone:resize", json!({ "deviceKey": key, "zone": zname, "count": null }), Tag::Toast(format!("{zname}: back to the hardware LED count")));
                         }
-                    } else { muted(ui, "hardware count"); }
-                } else { muted(ui, &format!("max {max}")); }
+                    } else { note1(ui, "hardware count"); }
+                } else { note1(ui, &format!("max {max}")); }
             });
             ui.label(RichText::new(["Single", "Linear", "Matrix"].get(z["type"].as_u64().unwrap_or(9) as usize).copied().unwrap_or("—")).font(font(12.0)).color(TEXT2));
             ui.end_row();

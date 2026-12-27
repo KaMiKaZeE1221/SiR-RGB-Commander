@@ -295,7 +295,7 @@ fn updates(app: &mut App, ui: &mut Ui, w: f32) {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if avail && !busy && button(ui, "Download & install", Btn::Primary, true).clicked() {
-                    if let Some(u) = app.update.as_mut() { let v = u["latestVersion"].as_str().unwrap_or("").to_string(); u["busy"] = json!(format!("Downloading {v}…")); }
+                    if let Some(u) = app.update.as_mut().filter(|u| u.is_object()) { let v = u["latestVersion"].as_str().unwrap_or("").to_string(); u["busy"] = json!(format!("Downloading {v}…")); }
                     app.update_progress = Some((0.0, 0.0));
                     app.spawn("update:install", Value::Null, Tag::UpdInstall);
                 }

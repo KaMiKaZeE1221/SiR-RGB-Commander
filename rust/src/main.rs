@@ -84,7 +84,7 @@ pub fn full_state(c: &Core) -> Value {
     json!({
         "settings": c.store.settings(), "activeProfile": c.store.active(), "profiles": c.store.profile_names(), "profile": c.store.profile(),
         "status": c.engine.status, "audio": c.audio_state, "keybinds": c.store.keybinds(), "defaultKeybinds": store::default_keybinds(),
-        "hotkeyFailures": c.hotkey_failures, "devices": c.engine.summary(), "summaries": summaries, "version": env!("CARGO_PKG_VERSION"),
+        "hotkeyFailures": c.hotkey_failures, "devices": preview_devices().unwrap_or_else(|| c.engine.summary()), "summaries": summaries, "version": env!("CARGO_PKG_VERSION"),
     })
 }
 
@@ -653,7 +653,7 @@ fn update_check_on_start() {
 }
 
 /// Background work that starts once the window exists.
-/// Earlier versions drew the window with WebView2, which kept its browser cache next to config.json.
+/// Earlier versions drew the window with a browser engine (Electron, then WebView2), which kept its cache next to config.json.
 /// The native window needs none of it, so those folders (and only those) are removed once.
 fn remove_webview_cache() {
     let Some(dir) = std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("SiR RGB Commander")) else { return };
@@ -661,15 +661,15 @@ fn remove_webview_cache() {
         "Local Storage", "Session Storage", "Network", "blob_storage", "Shared Dictionary", "Extension State", "EBWebView", "WebStorage"];
     const FILES: [&str; 6] = ["Local State", "Preferences", "DIPS", "DIPS-wal", "declarative_performance_observer.db", "declarative_performance_observer.db-journal"];
     if !dir.join("GPUCache").exists() && !dir.join("Local State").exists() { return; }
-    for d in DIRS { let _ = std::fs::remove_dir_all(dir.join(d)); }
-    for f in FILES { let _ = std::fs::remove_file(dir.join(f)); }
-    applog::log("removed the old WebView2 cache");
+    let mut failed = vec![];
+    for d in DIRS { let p = dir.join(d); if p.exists() { if let Err(e) = std::fs::remove_dir_all(&p) { failed.push(format!("{d}: {e}")); } } }
+    for f in FILES { let p = dir.join(f); if p.exists() { if let Err(e) = std::fs::remove_file(&p) { failed.push(format!("{f}: {e}")); } } }
+    applog::log(&if failed.is_empty() { "removed the old browser cache".to_string() } else { format!("removed the old browser cache, except {}", failed.join("; ")) });
 }
 
 pub fn start_backend(ctx: eframe::egui::Context) {
     let _ = UI_CTX.set(ctx);
     if preview_only() { push_state(); engine_loop(); return; }
-    std::thread::spawn(remove_webview_cache);
     push_state();
     register_hotkeys();
     events::start(on_event);
@@ -686,6 +686,11 @@ pub fn start_backend(ctx: eframe::egui::Context) {
 /// Developer aid: SIRGB_PREVIEW=1 opens only the window (no devices, hotkeys, login item or update check),
 /// next to a running copy, for checking the interface. Pair it with APPDATA pointing at a copy of the settings.
 pub fn preview_only() -> bool { std::env::var_os("SIRGB_PREVIEW").is_some() }
+/// In preview mode, SIRGB_PREVIEW_DEVICES=<file.json> shows a saved device list instead of an empty one.
+fn preview_devices() -> Option<Value> {
+    if !preview_only() { return None; }
+    serde_json::from_str(&std::fs::read_to_string(std::env::var_os("SIRGB_PREVIEW_DEVICES")?).ok()?).ok()
+}
 
 fn main() {
     applog::install_panic_hook();
@@ -696,6 +701,7 @@ fn main() {
         let Some(i) = platform::InstanceGuard::acquire() else { platform::signal_existing_show(); return; };
         Some(i)
     };
+    if !preview_only() { remove_webview_cache(); }
     let store = Store::open();
     let start_hidden = args.iter().any(|a| a == "--hidden") || store.setting_bool("startMinimized");
     let _ = CORE.set(Arc::new(Mutex::new(Core { store, engine: Engine::new(), audio_state: json!({ "active": false }), hotkey_failures: vec![], update: None, tray_sig: String::new() })));
@@ -711,4 +717,22 @@ fn main() {
     }); }
     if let Err(e) = ui::run(start_hidden) { applog::log(&format!("window failed: {e}")); }
     if !QUITTING.load(Ordering::SeqCst) { quit(); }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    #[test]
+    fn removes_only_the_old_browser_cache() {
+        let root = std::env::var_os("SIRGB_CACHE_TEST").map(std::path::PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join(format!("sirgb-cache-test-{}", std::process::id())));
+        let dir = root.join("SiR RGB Commander");
+        std::fs::create_dir_all(dir.join("GPUCache").join("x")).unwrap();
+        std::fs::write(dir.join("Local State"), "{}").unwrap();
+        std::fs::write(dir.join("config.json"), "{}").unwrap();
+        std::env::set_var("APPDATA", &root);
+        super::remove_webview_cache();
+        assert!(!dir.join("GPUCache").exists());
+        assert!(!dir.join("Local State").exists());
+        assert!(dir.join("config.json").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
