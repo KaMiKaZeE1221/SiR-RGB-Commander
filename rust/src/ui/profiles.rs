@@ -57,9 +57,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.spacing_mut().item_spacing.x = 14.0;
             for (i, n) in row {
                 let is_active = *n == active;
-                let (r, resp) = ui.allocate_exact_size(vec2(w, 164.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(vec2(w, 180.0), Sense::click());
                 let p = ui.painter().clone();
-                if is_active { p.rect_filled(r.translate(vec2(0.0, 8.0)).expand(4.0), 16, accent_a(0.12)); }
                 p.rect_filled(r, 12, PANEL);
                 let strip = Rect::from_min_size(r.min, vec2(r.width(), 70.0));
                 profile_strip(app, ui, &format!("prof:{n}"), n, strip, 0.0);
@@ -70,7 +69,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 let ng = super::lighting::truncate(&p, n, semi(15.0), r.width() - 190.0);
                 let nw = ng.size().x;
                 p.galley_with_override_text_color(pos2(r.left() + 14.0, y), ng, TEXT);
-                if is_active { badge_rect(&p, pos2(r.left() + 22.0 + nw, y + 10.0), Align2::LEFT_CENTER, "ACTIVE", egui::Color32::WHITE, accent(), 9.5); }
+                if is_active { badge_rect(&p, pos2(r.left() + 22.0 + nw, y + 10.0), Align2::LEFT_CENTER, "ACTIVE", on_accent(), accent(), 9.5); }
                 if hk && *i < 9 {
                     p.text(pos2(r.right() - 14.0, y + 10.0), Align2::RIGHT_CENTER, format!("{} + {}", kbd_text(&digits), i + 1), mono(11.0), TEXT2);
                 }
@@ -78,7 +77,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     let ndev = pr["devices"].as_object().map(|o| o.values().filter(|x| x["mode"] == json!("hardware")).count()).unwrap_or(0);
                     format!("{} · {}% brightness{}{}", app.effect_name(pr["global"]["effect"].as_str().unwrap_or("")), pr["brightness"].as_f64().unwrap_or(100.0), if pr["span"].as_bool().unwrap_or(false) { " · spanning" } else { "" }, if ndev > 0 { format!(" · {ndev} HW mode") } else { String::new() })
                 }).unwrap_or_default();
-                p.text(pos2(r.left() + 14.0, y + 26.0), Align2::LEFT_TOP, sub, font(12.0), TEXT3);
+                let sg = super::lighting::truncate(&p, &sub, font(12.0), r.width() - 28.0);
+                p.galley_with_override_text_color(pos2(r.left() + 14.0, y + 27.0), sg, TEXT3);
                 let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 46.0), r.max);
                 p.line_segment([bar.left_top() + vec2(1.0, 0.0), bar.right_top() - vec2(1.0, 0.0)], Stroke::new(1.0, LINE));
                 let mut c = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(10.0, 8.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));

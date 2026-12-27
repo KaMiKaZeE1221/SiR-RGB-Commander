@@ -213,24 +213,27 @@ fn targets_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
     let devs = app.devices();
     egui::ScrollArea::vertical().id_salt("targets").auto_shrink([false, false]).show(&mut b, |ui| {
         egui::Frame::NONE.inner_margin(8).show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            // One fixed width for every row, so a long device name can never push the badges out.
+            let w = ui.available_width();
+            ui.set_width(w);
             ui.spacing_mut().item_spacing.y = 4.0;
             let g = &prof["global"];
             let sub = format!("{}{}", app.effect_name(g["effect"].as_str().unwrap_or("")), if prof["span"].as_bool().unwrap_or(false) { " · spanning" } else { "" });
-            if target_row(ui, app.target == "global", false, Swatch::Rainbow, "All synced zones", &sub, None).clicked() { app.target = "global".into(); }
+            if target_row(ui, w, app.target == "global", false, Swatch::Rainbow, "All synced zones", &sub, None).clicked() { app.target = "global".into(); }
             for d in &devs {
                 let cfg = dev_cfg(app, d);
                 let mode = cfg["mode"].as_str().unwrap_or("");
                 let ctl = mode == "software";
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(d["name"].as_str().unwrap_or("").to_uppercase()).font(bold(9.5)).color(TEXT3));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_space(4.0);
-                        ui.label(RichText::new(if ctl { "" } else if mode == "hardware" { "HW MODE" } else { "OFF" }).font(bold(9.5)).color(TEXT3));
-                    });
-                });
+                {
+                    let (hr, _) = ui.allocate_exact_size(vec2(w, 16.0), Sense::hover());
+                    let p = ui.painter();
+                    let state = if ctl { "" } else if mode == "hardware" { "HW MODE" } else { "OFF" };
+                    let sw = if state.is_empty() { 0.0 } else { p.text(pos2(hr.right() - 4.0, hr.center().y), Align2::RIGHT_CENTER, state, bold(9.5), TEXT3).width() + 8.0 };
+                    let name = d["name"].as_str().unwrap_or("").to_uppercase();
+                    let g = truncate(p, &name, bold(9.5), hr.width() - 8.0 - sw);
+                    p.galley_with_override_text_color(pos2(hr.left() + 4.0, hr.center().y - g.size().y / 2.0), g, TEXT3);
+                }
                 for z in d["zones"].as_array().cloned().unwrap_or_default() {
                     let zk = zone_key(d, &z);
                     let zc = prof["zones"].get(&zk).cloned().unwrap_or(json!({ "source": "sync" }));
@@ -242,7 +245,7 @@ fn targets_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
                     let sw = if src == "off" { Swatch::Off } else { Swatch::Cols(effect_colors(if src == "custom" { &zc } else { &prof["global"] })) };
                     let disabled = !ctl || count == 0;
                     let badge = if ctl && count > 0 { Some(src.as_str()) } else { None };
-                    if target_row(ui, app.target == zk, disabled, sw, z["name"].as_str().unwrap_or(""), &sub, badge).clicked() {
+                    if target_row(ui, w, app.target == zk, disabled, sw, z["name"].as_str().unwrap_or(""), &sub, badge).clicked() {
                         if disabled { app.go(Page::Devices); } else { app.target = zk; }
                     }
                 }
@@ -253,8 +256,8 @@ fn targets_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
 
 enum Swatch { Rainbow, Off, Cols(Vec<Color32>) }
 
-fn target_row(ui: &mut Ui, sel: bool, disabled: bool, sw: Swatch, title: &str, sub: &str, badge: Option<&str>) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+fn target_row(ui: &mut Ui, w: f32, sel: bool, disabled: bool, sw: Swatch, title: &str, sub: &str, badge: Option<&str>) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 46.0), Sense::click());
     let p = ui.painter();
     let fade = if disabled { 0.5 } else { 1.0 };
     if sel { p.rect(r, 9, accent_a(0.14), Stroke::new(1.0, accent_a(0.45)), StrokeKind::Inside); }
@@ -274,7 +277,7 @@ fn target_row(ui: &mut Ui, sel: bool, disabled: bool, sw: Swatch, title: &str, s
     p.galley_with_override_text_color(pos2(tx, r.top() + 6.0), g, alpha(TEXT, fade));
     p.text(pos2(tx, r.top() + 25.0), Align2::LEFT_TOP, sub, font(11.0), alpha(TEXT3, fade));
     if let Some(b) = badge {
-        let (fg, bgc) = match b { "sync" => (Color32::from_rgb(0x6f, 0xe3, 0xff), alpha(ACCENT2, 0.12)), "custom" => (Color32::from_rgb(0xc3, 0xb5, 0xff), accent_a(0.18)), _ => (TEXT3, Color32::from_rgb(0x1f, 0x23, 0x33)) };
+        let (fg, bgc) = match b { "sync" => (Color32::from_rgb(0x6f, 0xe3, 0xff), alpha(ACCENT2, 0.12)), "custom" => (mix(accent(), Color32::WHITE, 0.45), accent_a(0.16)), _ => (TEXT3, Color32::from_rgb(0x1f, 0x23, 0x33)) };
         badge_rect(p, pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, &b.to_uppercase(), fg, bgc, 9.5);
     }
     if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
@@ -323,7 +326,6 @@ fn gallery_panel(app: &mut App, ui: &mut Ui, rect: Rect) {
                         let lift = if resp.hovered() { -1.0 } else { 0.0 };
                         let r = r.translate(vec2(0.0, lift));
                         let p = ui.painter();
-                        if sel { p.rect_filled(r.translate(vec2(0.0, 6.0)).expand(2.0), 12, accent_a(0.2)); }
                         p.rect_filled(r, 10, DEEP);
                         let strip = Rect::from_min_size(r.min, vec2(r.width(), 46.0));
                         led_strip(p, strip, &cols_, 1.0);

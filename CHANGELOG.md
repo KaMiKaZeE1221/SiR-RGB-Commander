@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3-beta - 2026-12-27
+
+- **Settings in categories.** Settings now has a list of categories on the left (Devices, Network lights, Performance, Startup & window, Hotkeys, Updates, About) and shows one at a time, instead of every card at once.
+- **Any accent colour works.** With a light accent such as white, the labels on selected buttons, the day buttons, badges, icons and switch knobs now turn dark so they stay readable. Gradients follow your accent colour instead of fading to purple, and they are smooth, with no bands.
+- **Cleaner current-page highlight** in the sidebar: a plain pill with a small accent marker, instead of the gradient.
+- **Layout fixes.** Long device names in Lighting > Apply to are shortened with "…" so the SYNC badges stay in line. The divider on profile cards no longer runs through the text. Device cards on the Devices page stay inside the window. The From and To times on Schedule are centred in their boxes. The hotkey list lines up, and the offset shadows under buttons, icons and cards are gone. The glow on the Games page fades smoothly.
+- Updates no longer shows an older version number as "the latest version" when you run a newer build.
+
 ## 1.0.2-beta - 2026-12-27
 
 - **Native window, no WebView2.** The whole interface has been rebuilt in Rust with egui 0.38.1, drawn through Direct3D 11 (with OpenGL as a fallback). There is no browser engine behind the window any more, so the Edge WebView2 Runtime is no longer needed, there are no extra msedgewebview2 processes, and the window takes less memory. All the pages, settings, profiles, previews, the tray menu and the global hotkeys work as before.

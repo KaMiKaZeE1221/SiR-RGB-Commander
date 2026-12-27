@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use super::lighting::color_swatch_picker;
 use super::theme::*;
+use eframe::egui::pos2;
 use super::{App, Tag};
 
 const KB_ACTIONS: [(&str, &str); 6] = [
@@ -42,24 +43,48 @@ fn sw_row(app: &mut App, ui: &mut Ui, key: &str, title: &str, sub: &str) {
     srow(ui, title, sub, 40.0, |ui| { if switch(ui, &mut on, false) { app.set_setting(key, json!(on)); } });
 }
 
+const CATS: [(&str, &str, &str); 7] = [
+    (icon::CPU, "Devices", "Connection and drivers"),
+    (icon::LAMP, "Network lights", "Wi-Fi lights, Hue, Nanoleaf"),
+    (icon::LIGHTNING, "Performance", "Frame rate and accent colour"),
+    (icon::DISPLAY, "Startup & window", "Sign-in, tray and exit"),
+    (icon::KEYBOARD, "Hotkeys", "Global shortcuts"),
+    (icon::DOWNLOAD, "Updates", "Version and releases"),
+    (icon::GEAR, "About", "Settings folder"),
+];
+
 pub fn show(app: &mut App, ui: &mut Ui) {
     h2(ui, "Settings", "Connection, performance and startup behaviour.");
     ui.add_space(18.0);
-    let avail = ui.available_width();
-    let cols = ((avail + 14.0) / 474.0).floor().clamp(1.0, 3.0) as usize;
-    let w = (avail - 14.0 * (cols - 1) as f32) / cols as f32;
-    let groups: [fn(&mut App, &mut Ui, f32); 6] = [hardware, performance, startup, hotkeys, updates, about];
-    for row in groups.chunks(cols) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
-            for g in row { g(app, ui, w); }
+    let id = egui::Id::unique("settings-cat");
+    let mut cat: usize = ui.ctx().data_mut(|d| *d.get_persisted_mut_or_default::<usize>(id)).min(CATS.len() - 1);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 18.0;
+        // Category list.
+        ui.allocate_ui_with_layout(vec2(230.0, 10.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(230.0);
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for (i, (g, title, sub)) in CATS.iter().enumerate() {
+                let (r, resp) = ui.allocate_exact_size(vec2(230.0, 50.0), Sense::click());
+                let on = i == cat;
+                let p = ui.painter();
+                if on { p.rect(r, 10, PANEL, Stroke::new(1.0, LINE2), StrokeKind::Inside); p.rect_filled(Rect::from_center_size(pos2(r.left() + 5.0, r.center().y), vec2(3.0, 18.0)), 1.5, accent()); }
+                else if resp.hovered() { p.rect_filled(r, 10, Color32::from_rgb(0x12, 0x14, 0x1e)); }
+                p.text(pos2(r.left() + 26.0, r.center().y), Align2::CENTER_CENTER, *g, font(16.0), if on { accent() } else { TEXT2 });
+                p.text(pos2(r.left() + 46.0, r.center().y - 8.0), Align2::LEFT_CENTER, *title, semi(13.0), if on || resp.hovered() { TEXT } else { TEXT2 });
+                p.text(pos2(r.left() + 46.0, r.center().y + 9.0), Align2::LEFT_CENTER, *sub, font(11.5), TEXT3);
+                if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
+                if resp.clicked() { cat = i; }
+            }
         });
-        ui.add_space(14.0);
-    }
+        let w = ui.available_width().min(860.0);
+        match cat { 0 => hardware(app, ui, w), 1 => network(app, ui, w), 2 => performance(app, ui, w), 3 => startup(app, ui, w), 4 => hotkeys(app, ui, w), 5 => updates(app, ui, w), _ => about(app, ui, w) }
+    });
+    ui.ctx().data_mut(|d| d.insert_persisted(id, cat));
 }
 
 fn hardware(app: &mut App, ui: &mut Ui, w: f32) {
-    group(ui, w, "Hardware", |ui| {
+    group(ui, w, "Devices", |ui| {
         let st = app.st["status"].clone();
         let n = app.devices().len();
         let sub = if st["connected"].as_bool().unwrap_or(false) { format!("{n} devices under control") } else { st["error"].as_str().filter(|e| !e.is_empty()).unwrap_or("Scanning…").to_string() };
@@ -67,6 +92,18 @@ fn hardware(app: &mut App, ui: &mut Ui, w: f32) {
         let drivers: Vec<String> = st["drivers"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
         srow(ui, "Built-in drivers", &drivers.join(" · "), 0.0, |_| {});
         sw_row(app, ui, "autoReconnect", "Reconnect automatically", "Rescan when a supported device is plugged in or removed, and after the PC wakes from sleep");
+        let errs: Vec<String> = st["errors"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        if !errs.is_empty() {
+            egui::Frame::new().fill(alpha(WARN, 0.08)).stroke(Stroke::new(1.0, alpha(WARN, 0.25))).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 9)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(errs.join("\n")).font(font(12.0)).color(Color32::from_rgb(0xff, 0xd0, 0x8a)));
+            });
+        }
+    });
+}
+
+fn network(app: &mut App, ui: &mut Ui, w: f32) {
+    group(ui, w, "Network lights", |ui| {
         sw_row(app, ui, "networkLights", "Network lights", "Find WLED, WiZ, LIFX, Yeelight, Govee and Elgato Light Strip lights on your home network and control them with your PC lighting. Off by default, so the lights in your room are only taken over when you want that.");
         let cur = app.settings()["networkHosts"].as_str().unwrap_or("").to_string();
         srow(ui, "Network light addresses", "Optional. IP addresses of lights that are not found automatically, separated by commas, for example 192.168.1.40, 192.168.1.41", 240.0, |ui| {
@@ -86,18 +123,11 @@ fn hardware(app: &mut App, ui: &mut Ui, w: f32) {
             if !paired.is_empty() && button(ui, "Forget", Btn::Ghost, true).clicked() { app.call("network:forget", Value::Null); }
             if button(ui, "Pair", Btn::Ghost, true).clicked() { app.pair_msg = "Looking for Hue bridges and Nanoleaf lights…".into(); app.spawn("network:pair", Value::Null, Tag::Pair); }
         });
-        let errs: Vec<String> = st["errors"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-        if !errs.is_empty() {
-            egui::Frame::new().fill(alpha(WARN, 0.08)).stroke(Stroke::new(1.0, alpha(WARN, 0.25))).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 9)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(errs.join("\n")).font(font(12.0)).color(Color32::from_rgb(0xff, 0xd0, 0x8a)));
-            });
-        }
     });
 }
 
 fn performance(app: &mut App, ui: &mut Ui, w: f32) {
-    group(ui, w, "Performance", |ui| {
+    group(ui, w, "Performance & appearance", |ui| {
         let fps = app.settings()["fps"].as_i64().unwrap_or(30);
         srow(ui, "Frame rate", "Higher is smoother; lower uses less CPU and bus time", 120.0, |ui| {
             let opts: Vec<(i64, String)> = [15, 20, 30, 45, 60].iter().map(|f| (*f, format!("{f} fps"))).collect();
@@ -129,34 +159,36 @@ fn hotkeys(app: &mut App, ui: &mut Ui, w: f32) {
         sw_row(app, ui, "hotkeys", "Global hotkeys", "Work from any app, even when this window is hidden");
         let kb = app.st["keybinds"].clone();
         let failed: Vec<String> = app.st["hotkeyFailures"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-        egui::Grid::new("keybinds").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
-            for (id, label) in KB_ACTIONS {
-                let capturing = app.capture.as_ref().map(|(c, _)| c == id);
-                let (r, resp) = ui.allocate_exact_size(vec2(190.0, 26.0), Sense::click());
-                let p = ui.painter();
-                if capturing.is_some() { p.rect(r, 6, Color32::TRANSPARENT, Stroke::new(1.0, accent()), StrokeKind::Inside); }
-                else if resp.hovered() { p.rect(r, 6, PANEL2, Stroke::new(1.0, LINE2), StrokeKind::Inside); }
-                let digits = id == "profileDigits";
-                let text = match &app.capture {
-                    Some((c, last)) if c == id => if digits { last.as_ref().map(|m| format!("{} + 1…9", kbd_text(m))).unwrap_or("Hold modifiers (e.g. Ctrl+Alt)…".into()) } else { ui.input(|i| mods_text(&i.modifiers)).map(|m| format!("{m} + …")).unwrap_or("Press keys…".into()) },
-                    _ => match kb[id].as_str().filter(|s| !s.is_empty()) { Some(a) => format!("{}{}", kbd_text(a), if digits { " + 1…9" } else { "" }), None => "Not set".into() },
-                };
-                let col = if capturing.is_some() { accent() } else if kb[id].as_str().unwrap_or("").is_empty() { TEXT3 } else { TEXT };
-                p.text(r.left_center() + vec2(7.0, 0.0), Align2::LEFT_CENTER, text, mono(12.0), col);
-                if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
-                if resp.on_hover_text("Click to change").clicked() && capturing.is_none() {
-                    app.capture = Some((id.to_string(), None));
-                    app.call("hotkeys:suspend", json!(true));
-                }
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(label).font(font(12.0)).color(TEXT2));
-                    if failed.iter().any(|f| f == id) { ui.label(RichText::new("· already used by another app").font(semi(12.0)).color(Color32::from_rgb(0xf5, 0xa5, 0x24))); }
-                });
-                ui.end_row();
+        for (id, label) in KB_ACTIONS {
+            ui.add_space(-6.0);
+            let row_w = ui.available_width();
+            let (row, _) = ui.allocate_exact_size(vec2(row_w, 40.0), Sense::hover());
+            ui.painter().line_segment([row.left_top(), row.right_top()], Stroke::new(1.0, LINE));
+            ui.painter().text(row.left_center(), Align2::LEFT_CENTER, label, font(13.0), TEXT);
+            if failed.iter().any(|f| f == id) {
+                let lw = ui.painter().layout_no_wrap(label.to_string(), font(13.0), TEXT).size().x;
+                ui.painter().text(pos2(row.left() + lw + 10.0, row.center().y), Align2::LEFT_CENTER, "already used by another app", semi(12.0), WARN);
             }
-            ui.label("");
+            let capturing = app.capture.as_ref().map(|(c, _)| c == id).unwrap_or(false);
+            let r = Rect::from_min_size(pos2(row.right() - 220.0, row.center().y - 15.0), vec2(220.0, 30.0));
+            let resp = ui.interact(r, egui::Id::unique(("kb", id)), Sense::click());
+            let p = ui.painter();
+            p.rect(r, 8, if resp.hovered() || capturing { PANEL2 } else { INPUT }, Stroke::new(1.0, if capturing { accent() } else { LINE2 }), StrokeKind::Inside);
+            let digits = id == "profileDigits";
+            let text = match &app.capture {
+                Some((c, last)) if c == id => if digits { last.as_ref().map(|m| format!("{} + 1…9", kbd_text(m))).unwrap_or("Hold modifiers, e.g. Ctrl + Alt".into()) } else { ui.input(|i| mods_text(&i.modifiers)).map(|m| format!("{m} + …")).unwrap_or("Press keys…".into()) },
+                _ => match kb[id].as_str().filter(|s| !s.is_empty()) { Some(a) => format!("{}{}", kbd_text(a), if digits { " + 1…9" } else { "" }), None => "Not set".into() },
+            };
+            let col = if capturing { accent() } else if kb[id].as_str().unwrap_or("").is_empty() { TEXT3 } else { TEXT };
+            p.text(r.center(), Align2::CENTER_CENTER, text, semi(12.5), col);
+            if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
+            if resp.on_hover_text("Click to change").clicked() && !capturing {
+                app.capture = Some((id.to_string(), None));
+                app.call("hotkeys:suspend", json!(true));
+            }
+        }
+        ui.horizontal(|ui| {
             if button(ui, "Restore defaults", Btn::Ghost, true).clicked() { app.call("settings:set", json!({ "keybinds": {} })); }
-            ui.end_row();
         });
         muted(ui, "Click a shortcut, then press the new keys. Esc cancels, Backspace removes the shortcut.");
     });
@@ -240,7 +272,7 @@ fn upd_text(app: &App) -> String {
     }
     if u["ok"] == json!(false) { return u["error"].as_str().unwrap_or("Update check failed").into(); }
     if u["updateAvailable"] == json!(true) { format!("Version {} is available{}", u["latestVersion"].as_str().unwrap_or(""), if u["prerelease"] == json!(true) { " (pre-release)" } else { "" }) }
-    else { format!("You have the latest version ({})", u["latestVersion"].as_str().unwrap_or("")) }
+    else { "You have the latest version".into() }
 }
 
 fn updates(app: &mut App, ui: &mut Ui, w: f32) {

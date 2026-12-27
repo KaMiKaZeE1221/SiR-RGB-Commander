@@ -159,10 +159,9 @@ pub fn gm_icon(ui: &mut Ui, glyph: &str, on: bool) {
     let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
     let p = ui.painter();
     if on {
-        p.rect_filled(r.translate(vec2(0.0, 6.0)).expand(3.0), 15, accent_a(0.25));
-        gradient_rect(p, r, egui::CornerRadius::same(12), accent(), Color32::from_rgb(0x5b, 0x3d, 0xf5), true);
+        gradient_rect(p, r, egui::CornerRadius::same(12), accent(), accent_deep(), true);
     } else { p.rect(r, 12, Color32::from_rgb(0x1b, 0x1f, 0x30), Stroke::new(1.0, LINE2), StrokeKind::Inside); }
-    p.text(r.center(), Align2::CENTER_CENTER, glyph, font(20.0), if on { Color32::WHITE } else { TEXT3 });
+    p.text(r.center(), Align2::CENTER_CENTER, glyph, font(20.0), if on { on_accent() } else { TEXT3 });
 }
 
 pub fn head(ui: &mut Ui, glyph: &str, on: bool, title: &str, sub: &str, right: impl FnOnce(&mut Ui)) {
@@ -195,9 +194,9 @@ fn gaming_card(app: &mut App, ui: &mut Ui, w: f32) {
     });
     if fps > 0 {
         let rect = r.rect;
-        let p = ui.painter();
+        let p = ui.painter().with_clip_rect(rect.shrink(1.0));
         let c = pos2(rect.right() - 80.0, rect.top() + 10.0);
-        glow(p, c, vec2(170.0, 100.0), accent(), 0.18);
+        glow(&p, c, vec2(200.0, 120.0), accent(), 0.10);
     }
 }
 
@@ -273,7 +272,6 @@ fn grid(app: &mut App, ui: &mut Ui, rs: &[Value]) {
                 let run = running.contains(&key);
                 let prof = g["profile"].as_str().unwrap_or("").to_string();
                 let fade = if off { 0.55 } else { 1.0 };
-                if run { p.rect_filled(r.translate(vec2(0.0, 8.0)).expand(4.0), 16, alpha(OK, 0.08)); }
                 p.rect_filled(r, 12, PANEL);
                 let banner = Rect::from_min_size(r.min, vec2(r.width(), 92.0));
                 profile_strip(app, ui, &format!("game:{i}:{prof}"), &prof, banner, 0.35);
@@ -281,7 +279,6 @@ fn grid(app: &mut App, ui: &mut Ui, rs: &[Value]) {
                 if off { p.rect_filled(banner, 0, alpha(PANEL, 0.45)); }
                 rounded_mask(&p, r, 12.0, BG);
                 let ir = Rect::from_min_size(pos2(r.left() + 16.0, banner.bottom() - 38.0), vec2(64.0, 64.0));
-                p.rect_filled(ir.translate(vec2(0.0, 10.0)).expand(2.0), 18, Color32::from_black_alpha(90));
                 paint_app_icon(app, ui, ir, g["path"].as_str().unwrap_or(""), &game_name(g), None);
                 if run { badge_rect(&p, pos2(r.right() - 10.0, r.top() + 10.0), Align2::RIGHT_TOP, "● RUNNING", OK, Color32::from_rgba_unmultiplied(8, 10, 16, 180), 9.5); }
                 p.rect_stroke(r, 12, Stroke::new(1.0, if run { alpha(OK, 0.55) } else if resp.hovered() { LINE2 } else { LINE }), StrokeKind::Inside);

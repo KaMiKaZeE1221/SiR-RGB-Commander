@@ -394,6 +394,7 @@ pub fn hotkey_action(action: &str, digit: usize) {
 }
 /// (action, accelerator, digit) for every shortcut that should be registered now.
 pub fn hotkey_bindings() -> Vec<(String, String, usize)> {
+    if preview_only() { return vec![]; }
     let (on, k) = { let c = core(); (c.store.setting_bool("hotkeys"), c.store.keybinds()) };
     if !on || HOTKEYS_SUSPENDED.load(Ordering::SeqCst) { return vec![]; }
     let s = |key: &str| k.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -667,6 +668,7 @@ fn remove_webview_cache() {
 
 pub fn start_backend(ctx: eframe::egui::Context) {
     let _ = UI_CTX.set(ctx);
+    if preview_only() { push_state(); engine_loop(); return; }
     std::thread::spawn(remove_webview_cache);
     push_state();
     register_hotkeys();
@@ -681,25 +683,32 @@ pub fn start_backend(ctx: eframe::egui::Context) {
     update_check_on_start();
 }
 
+/// Developer aid: SIRGB_PREVIEW=1 opens only the window (no devices, hotkeys, login item or update check),
+/// next to a running copy, for checking the interface. Pair it with APPDATA pointing at a copy of the settings.
+pub fn preview_only() -> bool { std::env::var_os("SIRGB_PREVIEW").is_some() }
+
 fn main() {
     applog::install_panic_hook();
     let args: Vec<String> = std::env::args().collect();
     // The installer and uninstaller pass --quit to close a running copy.
     if args.iter().any(|a| a == "--quit") { platform::signal_existing_quit(); return; }
-    let Some(instance) = platform::InstanceGuard::acquire() else { platform::signal_existing_show(); return; };
+    let instance = if preview_only() { None } else {
+        let Some(i) = platform::InstanceGuard::acquire() else { platform::signal_existing_show(); return; };
+        Some(i)
+    };
     let store = Store::open();
     let start_hidden = args.iter().any(|a| a == "--hidden") || store.setting_bool("startMinimized");
     let _ = CORE.set(Arc::new(Mutex::new(Core { store, engine: Engine::new(), audio_state: json!({ "active": false }), hotkey_failures: vec![], update: None, tray_sig: String::new() })));
     VISIBLE.store(!start_hidden, Ordering::SeqCst);
     core().engine.preview = !start_hidden;
     // A second launch shows this window; the installer's --quit closes it.
-    std::thread::spawn(move || loop {
+    if let Some(instance) = instance { std::thread::spawn(move || loop {
         match instance.wait(1000) {
             Some(platform::Signal::Show) => show_window(),
             Some(platform::Signal::Quit) => { std::thread::spawn(quit); }
             None => {}
         }
-    });
+    }); }
     if let Err(e) = ui::run(start_hidden) { applog::log(&format!("window failed: {e}")); }
     if !QUITTING.load(Ordering::SeqCst) { quit(); }
 }

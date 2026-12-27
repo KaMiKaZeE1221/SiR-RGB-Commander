@@ -248,6 +248,7 @@ impl App {
 
     // -------------------------------------------------------------- tray & hotkeys
     fn create_tray(&mut self, ctx: &egui::Context) {
+        if crate::preview_only() { return; }
         use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         let small = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSMICON).max(16) as u32 };
         let mut b = TrayIconBuilder::new().with_tooltip("SiR RGB Commander").with_menu_on_left_click(false);
@@ -586,17 +587,18 @@ impl App {
             y += 44.0;
             let resp = ui.interact(r, Id::unique(("nav", label)), Sense::click());
             let on = self.page == page;
+            // Current page: a quiet solid pill with a hairline edge, a short accent marker inside it
+            // and the icon in the accent colour. Hover is a fainter pill.
             if on {
-                gradient_h(&p, r, accent_a(0.2), accent_a(0.04), 10);
-                let bar = Rect::from_min_max(pos2(rect.left(), r.top() + 8.0), pos2(rect.left() + 3.0, r.bottom() - 8.0));
-                p.rect_filled(bar.expand(2.0), 3, accent_a(0.25));
-                p.rect_filled(bar, 2, accent());
+                p.rect(r, 9, Color32::from_rgb(0x1a, 0x1e, 0x2c), Stroke::new(1.0, Color32::from_rgb(0x26, 0x2b, 0x3d)), StrokeKind::Inside);
+                let bar = Rect::from_center_size(pos2(r.left() + 5.0, r.center().y), vec2(3.0, 16.0));
+                p.rect_filled(bar, 1.5, accent());
             } else if resp.hovered() {
-                p.rect_filled(r, 10, Color32::from_rgb(0x17, 0x1a, 0x27));
+                p.rect_filled(r, 9, Color32::from_rgb(0x15, 0x18, 0x23));
             }
             let fg = if on || resp.hovered() { TEXT } else { TEXT2 };
-            p.text(pos2(r.left() + 22.0, r.center().y), Align2::CENTER_CENTER, glyph, font(16.0), fg);
-            p.text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, label, semi(13.0), fg);
+            p.text(pos2(r.left() + 24.0, r.center().y), Align2::CENTER_CENTER, glyph, font(16.0), if on { accent() } else { fg });
+            p.text(pos2(r.left() + 44.0, r.center().y), Align2::LEFT_CENTER, label, semi(13.0), fg);
             if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
             if resp.clicked() { self.go(page); }
         }
@@ -815,10 +817,6 @@ pub fn gradient_v(p: &egui::Painter, rect: Rect, top: Color32, bottom: Color32) 
     m.colored_vertex(rect.right_bottom(), bottom); m.colored_vertex(rect.left_bottom(), bottom);
     m.add_triangle(0, 1, 2); m.add_triangle(0, 2, 3);
     p.add(egui::Shape::mesh(m));
-}
-/// Horizontal gradient with rounded ends (the active nav item).
-pub fn gradient_h(p: &egui::Painter, rect: Rect, left: Color32, right: Color32, r: u8) {
-    gradient_rect(p, rect, egui::CornerRadius::same(r), left, right, false);
 }
 
 /// The brand mark: a rainbow ring (slowly cycling hue) around a dark square.

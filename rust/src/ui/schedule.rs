@@ -59,7 +59,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                             ui.label(RichText::new(label).font(bold(10.5)).color(TEXT3));
                             let ek = format!("time:{key}");
                             let mut t = app.edits.get(&ek).cloned().unwrap_or_else(|| cur.to_string());
-                            let r = ui.add(egui::TextEdit::singleline(&mut t).desired_width(90.0).font(mono(13.0)).margin(egui::Margin::symmetric(10, 7)));
+                            let r = ui.add(egui::TextEdit::singleline(&mut t).desired_width(70.0).font(font(13.5)).margin(egui::Margin::symmetric(10, 0)).min_size(vec2(90.0, 34.0)).align(egui::Align2::LEFT_CENTER));
                             if r.changed() { app.edits.insert(ek.clone(), t.clone()); }
                             if r.lost_focus() {
                                 app.edits.remove(&ek);
@@ -77,9 +77,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                                 let dn = days.contains(&(i as i64));
                                 let (r, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
                                 let p = ui.painter();
-                                if dn { p.circle_filled(r.center() + vec2(0.0, 3.0), 18.0, accent_a(0.2)); p.circle_filled(r.center(), 17.0, accent()); }
+                                if dn { p.circle_filled(r.center(), 16.5, accent()); }
                                 else { p.circle(r.center(), 16.5, INPUT, Stroke::new(1.0, LINE2)); }
-                                p.text(r.center(), Align2::CENTER_CENTER, *l, bold(12.0), if dn { Color32::WHITE } else { TEXT3 });
+                                p.text(r.center(), Align2::CENTER_CENTER, *l, bold(12.0), if dn { on_accent() } else { TEXT3 });
                                 if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
                                 if resp.on_hover_text(names[i]).clicked() {
                                     let mut nd: Vec<i64> = if dn { days.iter().copied().filter(|x| *x != i as i64).collect() } else { let mut v = days.clone(); v.push(i as i64); v };
@@ -99,13 +99,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         let sel = act == id;
                         let p = ui.painter();
                         if sel {
-                            super::gradient_v(p, r, accent_a(0.18), accent_a(0.03));
-                            rounded_mask(p, r, 12.0, PANEL);
-                            p.rect_stroke(r, 12, Stroke::new(2.0, accent()), StrokeKind::Inside);
+                            p.rect(r, 12, mix(INPUT, accent(), 0.10), Stroke::new(1.5, accent()), StrokeKind::Inside);
                         } else { p.rect(r, 12, INPUT, Stroke::new(1.0, if resp.hovered() { Color32::from_rgb(0x41, 0x4a, 0x68) } else { LINE2 }), StrokeKind::Inside); }
                         let ir = Rect::from_min_size(r.min + vec2(14.0, 14.0), vec2(34.0, 34.0));
                         p.rect_filled(ir, 10, if sel { accent() } else { Color32::from_rgb(0x1b, 0x1f, 0x30) });
-                        p.text(ir.center(), Align2::CENTER_CENTER, g, font(17.0), if sel { Color32::WHITE } else { TEXT2 });
+                        p.text(ir.center(), Align2::CENTER_CENTER, g, font(17.0), if sel { on_accent() } else { TEXT2 });
                         p.text(pos2(r.left() + 14.0, ir.bottom() + 8.0), Align2::LEFT_TOP, title, semi(14.0), TEXT);
                         p.text(pos2(r.left() + 14.0, ir.bottom() + 27.0), Align2::LEFT_TOP, sub, font(11.5), TEXT3);
                         if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
@@ -166,8 +164,7 @@ fn timeline(ui: &mut Ui, f: i64, t: i64, act: &str) {
             "off" => { p.rect(sr, 7, Color32::from_rgb(0x2b, 0x2f, 0x45), Stroke::new(1.0, Color32::from_rgb(0x3a, 0x41, 0x60)), StrokeKind::Inside); }
             "profile" => { swatch_grad(p, sr, &RAINBOW, 7.0, INPUT); }
             _ => {
-                p.rect_filled(sr.expand(3.0), 9, accent_a(0.18));
-                gradient_rect(p, sr, egui::CornerRadius::same(7), if act == "dim" { Color32::from_rgb(0x5b, 0x3d, 0xf5) } else { accent() }, if act == "dim" { accent() } else { Color32::from_rgb(0xb1, 0x4d, 0xff) }, false);
+                gradient_rect(p, sr, egui::CornerRadius::same(7), accent_deep(), accent(), false);
             }
         }
     }

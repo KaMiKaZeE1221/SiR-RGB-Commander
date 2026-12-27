@@ -40,6 +40,13 @@ pub fn accent() -> Color32 { let v = ACCENT.load(Ordering::Relaxed); Color32::fr
 pub fn set_accent(c: Color32) { ACCENT.store(((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32, Ordering::Relaxed); }
 /// The accent at a given opacity (0..1).
 pub fn accent_a(a: f32) -> Color32 { alpha(accent(), a) }
+/// The deeper end of accent gradients: the accent itself, a little darker (never a fixed purple).
+pub fn accent_deep() -> Color32 { mix(accent(), Color32::BLACK, 0.25) }
+/// True when the accent is so light that white text or icons on it would not show.
+pub fn accent_light() -> bool { let c = accent(); 0.2126 * c.r() as f32 + 0.7152 * c.g() as f32 + 0.0722 * c.b() as f32 > 150.0 }
+/// Text and icon colour to draw on top of an accent fill.
+pub fn on_accent() -> Color32 { if accent_light() { Color32::from_rgb(0x12, 0x14, 0x1d) } else { Color32::WHITE } }
+/// Accent used as text or an icon on the dark panels: very light accents are kept readable as they are.
 pub fn alpha(c: Color32, a: f32) -> Color32 { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8) }
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
@@ -217,7 +224,7 @@ pub fn h2(ui: &mut Ui, title: &str, sub: &str) {
     ui.label(RichText::new(title).font(bold(22.0)).color(TEXT));
     if !sub.is_empty() { ui.label(RichText::new(sub).font(font(13.0)).color(TEXT2)); }
 }
-pub fn muted(ui: &mut Ui, text: &str) -> Response { ui.label(RichText::new(text).font(font(12.0)).color(TEXT3)) }
+pub fn muted(ui: &mut Ui, text: &str) -> Response { ui.add(egui::Label::new(RichText::new(text).font(font(12.0)).color(TEXT3)).wrap()) }
 pub fn text2(ui: &mut Ui, text: &str) -> Response { ui.label(RichText::new(text).font(font(13.0)).color(TEXT2)) }
 pub fn strong(ui: &mut Ui, text: &str, size: f32) -> Response { ui.label(RichText::new(text).font(semi(size)).color(TEXT)) }
 
@@ -242,9 +249,8 @@ pub fn button_en(ui: &mut Ui, text: &str, kind: Btn, small: bool, enabled: bool)
     let a = accent();
     let fg = match kind {
         Btn::Primary => {
-            if enabled { p.rect_filled(rect.translate(vec2(0.0, 3.0)).expand(1.0), r, alpha(a, 0.18)); }
-            gradient_rect(p, rect, r, if hov { mix(a, Color32::WHITE, 0.12) } else { a }, if hov { Color32::from_rgb(0x6d, 0x52, 0xff) } else { Color32::from_rgb(0x5b, 0x3d, 0xf5) }, true);
-            Color32::WHITE
+            gradient_rect(p, rect, r, if hov { mix(a, Color32::WHITE, 0.12) } else { a }, if hov { mix(accent_deep(), Color32::WHITE, 0.08) } else { accent_deep() }, true);
+            on_accent()
         }
         Btn::Ghost => { p.rect(rect, r, if hov { HOVER } else { PANEL2 }, Stroke::new(1.0, if hov { Color32::from_rgb(0x41, 0x4a, 0x68) } else { LINE2 }), StrokeKind::Inside); TEXT }
         Btn::Danger => { p.rect(rect, r, alpha(BAD, if hov { 0.2 } else { 0.1 }), Stroke::new(1.0, alpha(BAD, 0.35)), StrokeKind::Inside); Color32::from_rgb(0xff, 0x80, 0x98) }
@@ -263,30 +269,49 @@ pub fn icon_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
-/// A painted rect with a horizontal (or vertical) two-colour gradient.
-pub fn gradient_rect(p: &egui::Painter, rect: Rect, r: CornerRadius, a: Color32, b: Color32, diagonal: bool) {
-    if r == CornerRadius::ZERO {
-        let mut m = Mesh::default();
-        let (c0, c1) = (a, b);
-        m.colored_vertex(rect.left_top(), c0); m.colored_vertex(rect.right_top(), if diagonal { mix(a, b, 0.5) } else { c1 });
-        m.colored_vertex(rect.right_bottom(), c1); m.colored_vertex(rect.left_bottom(), if diagonal { mix(a, b, 0.5) } else { c0 });
-        m.add_triangle(0, 1, 2); m.add_triangle(0, 2, 3);
-        p.add(Shape::mesh(m));
-    } else {
-        // Rounded: solid base in the middle colour plus a gradient in the straight middle part.
-        p.rect_filled(rect, r, mix(a, b, 0.5));
-        let inner = rect.shrink2(vec2(r.nw as f32, 0.0));
-        let mut m = Mesh::default();
-        m.colored_vertex(inner.left_top(), a); m.colored_vertex(inner.right_top(), mix(a, b, 0.75));
-        m.colored_vertex(inner.right_bottom(), b); m.colored_vertex(inner.left_bottom(), mix(a, b, 0.25));
-        m.add_triangle(0, 1, 2); m.add_triangle(0, 2, 3);
-        p.add(Shape::mesh(m));
-        // Ends in the end colours.
-        let l = Rect::from_min_max(rect.min, pos2(inner.left() + 0.5, rect.bottom()));
-        let rr = Rect::from_min_max(pos2(inner.right() - 0.5, rect.top()), rect.max);
-        p.rect_filled(l, CornerRadius { nw: r.nw, sw: r.sw, ne: 0, se: 0 }, mix(a, b, 0.12));
-        p.rect_filled(rr, CornerRadius { ne: r.ne, se: r.se, nw: 0, sw: 0 }, mix(a, b, 0.88));
+/// Blends two colours including their opacity.
+pub fn lerp_c(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgba_premultiplied(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()), l(a.a(), b.a()))
+}
+
+/// Outline points of a rounded rectangle, clockwise from the top-left corner.
+fn rounded_outline(rect: Rect, r: CornerRadius) -> Vec<Pos2> {
+    let mut pts = vec![];
+    let max = rect.width().min(rect.height()) / 2.0;
+    for (rad, c, start) in [
+        (r.nw as f32, pos2(rect.left(), rect.top()), 180.0f32),
+        (r.ne as f32, pos2(rect.right(), rect.top()), 270.0),
+        (r.se as f32, pos2(rect.right(), rect.bottom()), 0.0),
+        (r.sw as f32, pos2(rect.left(), rect.bottom()), 90.0),
+    ] {
+        let rad = rad.min(max);
+        if rad < 0.5 { pts.push(c); continue; }
+        let center = pos2(if c.x == rect.left() { c.x + rad } else { c.x - rad }, if c.y == rect.top() { c.y + rad } else { c.y - rad });
+        let seg = ((rad / 2.0).ceil() as usize).clamp(3, 10);
+        for i in 0..=seg {
+            let a = (start + 90.0 * i as f32 / seg as f32).to_radians();
+            pts.push(center + vec2(a.cos(), a.sin()) * rad);
+        }
     }
+    pts
+}
+
+/// A painted rect (rounded or not) with a smooth two-colour gradient, left to right or diagonal.
+/// Drawn as one mesh, so it has no bands and translucent colours blend evenly.
+pub fn gradient_rect(p: &egui::Painter, rect: Rect, r: CornerRadius, a: Color32, b: Color32, diagonal: bool) {
+    let t = |q: Pos2| {
+        let x = (q.x - rect.left()) / rect.width().max(1.0);
+        if diagonal { (x + (q.y - rect.top()) / rect.height().max(1.0)) / 2.0 } else { x }
+    };
+    let pts = rounded_outline(rect, r);
+    let mut m = Mesh::default();
+    m.colored_vertex(rect.center(), lerp_c(a, b, 0.5));
+    for q in &pts { m.colored_vertex(*q, lerp_c(a, b, t(*q))); }
+    let n = pts.len() as u32;
+    for i in 0..n { m.add_triangle(0, 1 + i, 1 + (i + 1) % n); }
+    p.add(Shape::mesh(m));
 }
 
 /// A horizontal multi-stop gradient (the rainbow line, swatches of several colours).
@@ -337,7 +362,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool, small: bool) -> bool {
     p.rect_filled(rect, rect.height() / 2.0, mix(TRACK, accent(), t));
     let d = rect.height() - 6.0;
     let x = egui::lerp((rect.left() + 3.0 + d / 2.0)..=(rect.right() - 3.0 - d / 2.0), t);
-    p.circle_filled(pos2(x, rect.center().y), d / 2.0, mix(Color32::from_rgb(0x8d, 0x94, 0xad), Color32::WHITE, t));
+    p.circle_filled(pos2(x, rect.center().y), d / 2.0, mix(Color32::from_rgb(0x8d, 0x94, 0xad), on_accent(), t));
     if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
     resp.clicked()
 }
@@ -368,7 +393,7 @@ pub fn seg_en<T: PartialEq + Clone>(ui: &mut Ui, cur: &T, opts: &[(T, &str)], ac
         let resp = ui.interact(r, ui.scope_id().with(("seg", rect.min.x as i32, rect.min.y as i32, i)), if en { Sense::click() } else { Sense::hover() });
         let on = v == cur;
         let p = ui.painter();
-        let fg = if on && accent_on { p.rect_filled(r, 6, accent()); Color32::WHITE }
+        let fg = if on && accent_on { p.rect_filled(r, 6, accent()); on_accent() }
             else if on { p.rect(r, 6, PANEL2, Stroke::new(1.0, LINE2), StrokeKind::Inside); TEXT }
             else if en && resp.hovered() { TEXT } else { TEXT2 };
         p.text(r.center(), Align2::CENTER_CENTER, l, f.clone(), if en { fg } else { alpha(fg, 0.35) });
@@ -481,7 +506,6 @@ pub fn swatch(ui: &mut Ui, c: Color32, size: f32, selected: bool) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     let p = ui.painter();
     if selected { p.rect_stroke(rect.expand(3.0), 11, Stroke::new(2.0, Color32::WHITE), StrokeKind::Inside); }
-    p.rect_filled(rect.translate(vec2(0.0, 2.0)), 9, Color32::from_black_alpha(70));
     p.rect(rect, 9, c, Stroke::new(1.0, Color32::from_white_alpha(38)), StrokeKind::Inside);
     if resp.hovered() { ui.ctx().set_cursor_icon(CursorIcon::PointingHand); }
     resp
@@ -532,9 +556,24 @@ pub fn led_strip(p: &egui::Painter, rect: Rect, cols: &[[f32; 3]], scale: f32) {
 
 /// Draws a soft radial-ish glow (stack of translucent ellipses) — used for the device card glow.
 pub fn glow(p: &egui::Painter, center: Pos2, radius: Vec2, c: Color32, strength: f32) {
-    for i in 0..8 {
-        let k = 1.0 - i as f32 / 8.0;
-        let r = radius * k;
-        p.add(Shape::ellipse_filled(center, r, alpha(c, strength / 8.0)));
+    // One radial mesh that fades smoothly to nothing at the edge (no visible rings).
+    const SEG: usize = 48;
+    const RINGS: usize = 6;
+    let mut m = Mesh::default();
+    m.colored_vertex(center, alpha(c, strength));
+    for k in 1..=RINGS {
+        let f = k as f32 / RINGS as f32;
+        let a = strength * (1.0 - f) * (1.0 - f);
+        for i in 0..SEG {
+            let ang = i as f32 / SEG as f32 * std::f32::consts::TAU;
+            m.colored_vertex(center + vec2(ang.cos() * radius.x, ang.sin() * radius.y) * f, alpha(c, a));
+        }
     }
+    let s = SEG as u32;
+    for i in 0..s { m.add_triangle(0, 1 + i, 1 + (i + 1) % s); }
+    for k in 0..(RINGS as u32 - 1) {
+        let (o, n) = (1 + k * s, 1 + (k + 1) * s);
+        for i in 0..s { let j = (i + 1) % s; m.add_triangle(o + i, n + i, n + j); m.add_triangle(o + i, n + j, o + j); }
+    }
+    p.add(Shape::mesh(m));
 }

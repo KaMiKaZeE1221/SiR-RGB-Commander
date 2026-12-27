@@ -1,7 +1,7 @@
 //! Devices page: how each device is driven (software effects, a hardware mode, or not at all), brightness,
 //! white balance, colour order, update rate and the LED count of each zone.
 
-use eframe::egui::{self, vec2, Color32, RichText, Stroke, Ui};
+use eframe::egui::{self, pos2, vec2, Color32, RichText, Stroke, Ui};
 use serde_json::{json, Value};
 
 use super::lighting::{color_swatch_picker, dev_cfg};
@@ -44,7 +44,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
             for d in row {
-                ui.allocate_ui_with_layout(vec2(w, 10.0), egui::Layout::top_down(egui::Align::Min), |ui| { ui.set_width(w); device_card(app, ui, d); });
+                ui.allocate_ui_with_layout(vec2(w, 10.0), egui::Layout::top_down(egui::Align::Min), |ui| { ui.set_width(w); ui.set_max_width(w); device_card(app, ui, d); });
             }
         });
         ui.add_space(14.0);
@@ -84,6 +84,7 @@ fn device_card(app: &mut App, ui: &mut Ui, d: &Value) {
     let per_led = d["perLed"].as_bool().unwrap_or(false);
     egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, LINE)).corner_radius(12).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        let card = ui.max_rect();
         ui.spacing_mut().item_spacing.y = 0.0;
         // Head
         let head = egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
@@ -96,7 +97,7 @@ fn device_card(app: &mut App, ui: &mut Ui, d: &Value) {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.add_space(2.0);
                     ui.label(RichText::new(d["name"].as_str().unwrap_or("")).font(semi(15.0)).color(TEXT));
-                    ui.label(RichText::new(format!("{} · {} · {} LEDs · {} modes", d["vendor"].as_str().unwrap_or(""), d["type"].as_str().unwrap_or(""), d["ledCount"], modes.len())).font(font(12.0)).color(TEXT3));
+                    ui.add(egui::Label::new(RichText::new(format!("{} · {} · {} LEDs · {} modes", d["vendor"].as_str().unwrap_or(""), d["type"].as_str().unwrap_or(""), d["ledCount"], modes.len())).font(font(12.0)).color(TEXT3)).truncate());
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if button(ui, "Identify", Btn::Ghost, true).on_hover_text("Flash this device white").clicked() {
@@ -107,7 +108,7 @@ fn device_card(app: &mut App, ui: &mut Ui, d: &Value) {
             });
         });
         let hr = head.response.rect;
-        ui.painter().line_segment([hr.left_bottom(), hr.right_bottom()], Stroke::new(1.0, LINE));
+        ui.painter().line_segment([pos2(card.left(), hr.bottom()), pos2(card.right(), hr.bottom())], Stroke::new(1.0, LINE));
         // Body
         egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
