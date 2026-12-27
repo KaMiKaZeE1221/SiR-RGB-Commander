@@ -1,6 +1,6 @@
 [package]
 name = "sir-rgb-commander"
-version = "1.0.1-beta"
+version = "1.0.2-beta"
 description = "SiR RGB Commander - unified RGB lighting control"
 authors = ["SiR_KaMiKaZeE"]
 edition = "2021"
@@ -10,12 +10,13 @@ name = "sir-rgb-commander"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+winresource = "0.1"
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
-tauri-plugin-global-shortcut = "2"
-tauri-plugin-single-instance = "2"
+# Native UI: eframe 0.38.1 (vendored with a Direct3D 11 renderer, see vendor/VENDORED.md).
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "d3d11", "persistence"] }
+tray-icon = "0.28"
+global-hotkey = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 hidapi = { version = "2", default-features = false, features = ["windows-native"] }
@@ -23,7 +24,7 @@ libloading = "0.8"
 ureq = { version = "3", features = ["json"] }
 sha2 = "0.10"
 semver = "1"
-rfd = "0.15"
+rfd = "0.18.0"
 windows = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Media_Audio",
@@ -58,3 +59,6 @@ codegen-units = 1
 lto = "thin"
 opt-level = 3
 strip = true
+
+[patch.crates-io]
+eframe = { path = "vendor/eframe" }

@@ -35,7 +35,7 @@ pub mod steelseries;
 pub mod hid_lamparray;
 pub mod razer;
 pub mod corsair_icue_link;
-pub mod nollie;
+pub mod nollie;
 pub mod asrock_polychrome_usb;
 pub mod thermaltake_riing;
 pub mod nzxt_kraken_x2;
@@ -87,7 +87,7 @@ pub const DRIVERS: &[(&str, DetectFn)] = &[
     ("Windows Dynamic Lighting", hid_lamparray::detect),
     ("Razer", razer::detect),
     ("Corsair iCUE LINK", corsair_icue_link::detect),
-    ("Nollie", nollie::detect),
+    ("Nollie", nollie::detect),
     ("ASRock Polychrome USB", asrock_polychrome_usb::detect),
     ("Thermaltake Riing", thermaltake_riing::detect),
     ("NZXT Kraken X2", nzxt_kraken_x2::detect),

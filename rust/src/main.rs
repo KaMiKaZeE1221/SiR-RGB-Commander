@@ -12,7 +12,9 @@ mod engine;
 mod events;
 mod hardware;
 mod screen;
+mod platform;
 mod store;
+mod ui;
 mod updater;
 
 use device::{Detected, Host};
@@ -22,10 +24,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use store::Store;
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WindowEvent};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub struct Core {
     pub store: Store,
@@ -37,7 +35,17 @@ pub struct Core {
 }
 
 static CORE: OnceLock<Arc<Mutex<Core>>> = OnceLock::new();
-static APP: OnceLock<AppHandle> = OnceLock::new();
+pub static UI_CTX: OnceLock<eframe::egui::Context> = OnceLock::new();
+/// Events for the window (state, status, toasts ...), drained by the UI every frame.
+pub static EVENTS: Mutex<Vec<(String, Value)>> = Mutex::new(Vec::new());
+/// Latest LED colours for the live preview (only kept while the window is visible).
+pub static FRAME: Mutex<Option<Value>> = Mutex::new(None);
+pub static AUDIO_LEVEL: Mutex<f32> = Mutex::new(0.0);
+/// The tray menu to show; the UI thread (which owns the tray icon) rebuilds it.
+pub static TRAY_WANT: Mutex<Option<TrayWant>> = Mutex::new(None);
+/// Hotkeys need registering again (the UI thread owns the hotkey manager).
+pub static HOTKEYS_DIRTY: AtomicBool = AtomicBool::new(true);
+pub static HOTKEYS_SUSPENDED: AtomicBool = AtomicBool::new(false);
 static HID: OnceLock<Mutex<Option<hidapi::HidApi>>> = OnceLock::new();
 static AUDIO: OnceLock<audio::AudioCtl> = OnceLock::new();
 static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -53,14 +61,25 @@ static CONNECTED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static SCREEN_ON: AtomicBool = AtomicBool::new(false);
 static VISIBLE: AtomicBool = AtomicBool::new(true);
 
-fn core() -> MutexGuard<'static, Core> { CORE.get().unwrap().lock().unwrap_or_else(|e| e.into_inner()) }
-fn app() -> &'static AppHandle { APP.get().unwrap() }
-fn emit(ch: &str, v: Value) { if let Some(a) = APP.get() { let _ = a.emit(ch, v); } }
-fn toast(text: &str, kind: Option<&str>) { emit("toast", json!({ "text": text, "kind": kind })); }
-fn main_window() -> Option<WebviewWindow> { APP.get().and_then(|a| a.get_webview_window("main")) }
+pub fn core() -> MutexGuard<'static, Core> { CORE.get().unwrap().lock().unwrap_or_else(|e| e.into_inner()) }
+fn repaint() { if let Some(c) = UI_CTX.get() { c.request_repaint(); } }
+fn emit(ch: &str, v: Value) {
+    match ch {
+        "frame" => *FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(v),
+        "audioLevel" => *AUDIO_LEVEL.lock().unwrap_or_else(|e| e.into_inner()) = v.as_f64().unwrap_or(0.0) as f32,
+        _ => {
+            let mut q = EVENTS.lock().unwrap_or_else(|e| e.into_inner());
+            // Only the newest state / status matters.
+            if ch == "state" || ch == "status" { q.retain(|(c, _)| c != ch); }
+            q.push((ch.to_string(), v));
+        }
+    }
+    repaint();
+}
+pub fn toast(text: &str, kind: Option<&str>) { emit("toast", json!({ "text": text, "kind": kind })); }
 
 // ---------------------------------------------------------------- state
-fn full_state(c: &Core) -> Value {
+pub fn full_state(c: &Core) -> Value {
     let summaries: serde_json::Map<String, Value> = c.store.profiles().iter().map(|(n, p)| (n.clone(), json!({ "global": p["global"], "brightness": p["brightness"], "span": p["span"], "devices": p["devices"] }))).collect();
     json!({
         "settings": c.store.settings(), "activeProfile": c.store.active(), "profiles": c.store.profile_names(), "profile": c.store.profile(),
@@ -361,35 +380,36 @@ fn write_diagnostics() {
 }
 
 // ---------------------------------------------------------------- hotkeys
-fn register_hotkeys() {
-    let gs = app().global_shortcut();
-    let _ = gs.unregister_all();
-    let (on, k) = { let c = core(); (c.store.setting_bool("hotkeys"), c.store.keybinds()) };
-    let mut failures = vec![];
-    if on {
-        let reg = |action: &str, acc: &str, f: Box<dyn Fn() + Send + Sync>, failures: &mut Vec<String>| {
-            if acc.is_empty() { return; }
-            let ok = gs.on_shortcut(acc, move |_a, _s, e| { if e.state() == ShortcutState::Pressed { let f = &f; f(); } }).is_ok();
-            if !ok && !failures.iter().any(|x| x == action) { failures.push(action.to_string()); }
-        };
-        let s = |key: &str| k.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
-        reg("power", &s("power"), Box::new(|| { let p = core().store.setting_bool("power"); set_power(!p); }), &mut failures);
-        reg("brightUp", &s("brightUp"), Box::new(|| { let b = core().store.profile()["brightness"].as_i64().unwrap_or(100); set_brightness(b + 10); }), &mut failures);
-        reg("brightDown", &s("brightDown"), Box::new(|| { let b = core().store.profile()["brightness"].as_i64().unwrap_or(100); set_brightness(b - 10); }), &mut failures);
-        reg("nextProfile", &s("nextProfile"), Box::new(|| cycle_profile(1)), &mut failures);
-        reg("prevProfile", &s("prevProfile"), Box::new(|| cycle_profile(-1)), &mut failures);
-        let digits = s("profileDigits");
-        if !digits.is_empty() {
-            for i in 1..=9usize {
-                reg("profileDigits", &format!("{digits}+{i}"), Box::new(move || { let n = core().store.profile_names().get(i - 1).cloned(); if let Some(n) = n { activate_profile(&n); } }), &mut failures);
-            }
-        }
+/// What each global hotkey does.
+pub fn hotkey_action(action: &str, digit: usize) {
+    match action {
+        "power" => { let p = core().store.setting_bool("power"); set_power(!p); }
+        "brightUp" => { let b = core().store.profile()["brightness"].as_i64().unwrap_or(100); set_brightness(b + 10); }
+        "brightDown" => { let b = core().store.profile()["brightness"].as_i64().unwrap_or(100); set_brightness(b - 10); }
+        "nextProfile" => cycle_profile(1),
+        "prevProfile" => cycle_profile(-1),
+        "profileDigits" => { let n = core().store.profile_names().get(digit.saturating_sub(1)).cloned(); if let Some(n) = n { activate_profile(&n); } }
+        _ => {}
     }
-    core().hotkey_failures = failures;
 }
+/// (action, accelerator, digit) for every shortcut that should be registered now.
+pub fn hotkey_bindings() -> Vec<(String, String, usize)> {
+    let (on, k) = { let c = core(); (c.store.setting_bool("hotkeys"), c.store.keybinds()) };
+    if !on || HOTKEYS_SUSPENDED.load(Ordering::SeqCst) { return vec![]; }
+    let s = |key: &str| k.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let mut out: Vec<(String, String, usize)> = ["power", "brightUp", "brightDown", "nextProfile", "prevProfile"].iter().map(|a| (a.to_string(), s(a), 0)).filter(|b| !b.1.is_empty()).collect();
+    let digits = s("profileDigits");
+    if !digits.is_empty() { for i in 1..=9usize { out.push(("profileDigits".into(), format!("{digits}+{i}"), i)); } }
+    out
+}
+pub fn set_hotkey_failures(f: Vec<String>) {
+    let changed = { let mut c = core(); let ch = c.hotkey_failures != f; c.hotkey_failures = f; ch };
+    if changed { push_state(); }
+}
+fn register_hotkeys() { HOTKEYS_DIRTY.store(true, Ordering::SeqCst); repaint(); }
 
 // ---------------------------------------------------------------- tray
-struct TrayWant { power: bool, active: String, names: Vec<String>, brightness: i64 }
+pub struct TrayWant { pub power: bool, pub active: String, pub names: Vec<String>, pub brightness: i64 }
 fn tray_wanted(c: &mut Core) -> Option<TrayWant> {
     let w = TrayWant { power: c.store.setting_bool("power"), active: c.store.active(), names: c.store.profile_names(), brightness: c.store.profile()["brightness"].as_i64().unwrap_or(100) };
     let sig = format!("{}|{}|{:?}|{}", w.power, w.active, w.names, w.brightness);
@@ -397,24 +417,8 @@ fn tray_wanted(c: &mut Core) -> Option<TrayWant> {
     c.tray_sig = sig;
     Some(w)
 }
-fn build_tray_menu(w: TrayWant) {
-    let a = app();
-    let r = (|| -> tauri::Result<Menu<tauri::Wry>> {
-        let title = MenuItem::with_id(a, "title", "SiR RGB Commander", false, None::<&str>)?;
-        let power = MenuItem::with_id(a, "power", if w.power { "Turn lights off" } else { "Turn lights on" }, true, None::<&str>)?;
-        let profs: Vec<CheckMenuItem<tauri::Wry>> = w.names.iter().map(|n| CheckMenuItem::with_id(a, format!("profile:{n}"), n, true, *n == w.active, None::<&str>)).collect::<Result<_, _>>()?;
-        let pr: Vec<&dyn IsMenuItem<tauri::Wry>> = profs.iter().map(|x| x as &dyn IsMenuItem<tauri::Wry>).collect();
-        let profile = Submenu::with_items(a, "Profile", true, &pr)?;
-        let brs: Vec<CheckMenuItem<tauri::Wry>> = [100, 75, 50, 25, 10].iter().map(|b| CheckMenuItem::with_id(a, format!("bright:{b}"), format!("{b}%"), true, *b == w.brightness, None::<&str>)).collect::<Result<_, _>>()?;
-        let br: Vec<&dyn IsMenuItem<tauri::Wry>> = brs.iter().map(|x| x as &dyn IsMenuItem<tauri::Wry>).collect();
-        let bright = Submenu::with_items(a, "Brightness", true, &br)?;
-        let open = MenuItem::with_id(a, "open", "Open", true, None::<&str>)?;
-        let quit = MenuItem::with_id(a, "quit", "Quit", true, None::<&str>)?;
-        Menu::with_items(a, &[&title, &PredefinedMenuItem::separator(a)?, &power, &profile, &bright, &PredefinedMenuItem::separator(a)?, &open, &quit])
-    })();
-    if let (Ok(menu), Some(t)) = (r, a.tray_by_id("main")) { let _ = t.set_menu(Some(menu)); }
-}
-fn on_menu(id: &str) {
+fn build_tray_menu(w: TrayWant) { *TRAY_WANT.lock().unwrap_or_else(|e| e.into_inner()) = Some(w); repaint(); }
+pub fn on_menu(id: &str) {
     match id {
         "power" => { let p = core().store.setting_bool("power"); set_power(!p); }
         "open" => show_window(),
@@ -426,21 +430,14 @@ fn on_menu(id: &str) {
 }
 
 // ---------------------------------------------------------------- window
-fn update_visibility() {
-    let Some(w) = main_window() else { return };
-    let v = w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
-    VISIBLE.store(v, Ordering::SeqCst);
-    core().engine.preview = v;
-    emit("win:visible", json!(v));
+pub fn set_visible(v: bool) {
+    if VISIBLE.swap(v, Ordering::SeqCst) != v { core().engine.preview = v; if !v { *FRAME.lock().unwrap_or_else(|e| e.into_inner()) = None; } }
 }
-fn show_window() {
-    if let Some(w) = main_window() { let _ = w.show(); let _ = w.unminimize(); let _ = w.set_focus(); }
-    update_visibility();
-}
+/// Shows and focuses the window (tray "Open", a second launch).
+pub fn show_window() { emit("win:show", json!(true)); }
 
-fn quit() {
+pub fn quit() {
     if QUITTING.swap(true, Ordering::SeqCst) { return; }
-    let _ = app().global_shortcut().unregister_all();
     if let Some(a) = AUDIO.get() { a.send(audio::Cmd::Stop); }
     let hosts = {
         let mut c = core();
@@ -452,8 +449,12 @@ fn quit() {
     };
     std::thread::sleep(Duration::from_millis(150));
     close_hosts(hosts);
-    app().exit(0);
+    match UI_CTX.get() {
+        Some(c) => { c.send_viewport_cmd(eframe::egui::ViewportCommand::Close); c.request_repaint(); std::thread::spawn(|| { std::thread::sleep(Duration::from_secs(3)); std::process::exit(0) }); }
+        None => std::process::exit(0),
+    }
 }
+pub fn quitting() -> bool { QUITTING.load(Ordering::SeqCst) }
 
 fn apply_login_item() {
     let (on, hidden) = { let c = core(); (c.store.setting_bool("launchAtLogin"), c.store.setting_bool("startMinimized")) };
@@ -490,22 +491,12 @@ fn export_report() -> Result<Value, String> {
     Ok(hardware::export(hid, &summary, &status))
 }
 
-#[tauri::command(async)]
-fn ipc(channel: String, data: Value) -> Result<Value, String> {
+/// Every action the window can ask for, by channel name (called in-process by the native window).
+pub fn ipc(channel: &str, data: Value) -> Result<Value, String> {
     let ok = Ok(json!(true));
-    match channel.as_str() {
+    match channel {
         "state:get" => Ok(full_state(&core())),
         "effects:list" => Ok(effects::list_json()),
-        "win:ctl" => {
-            let w = main_window().ok_or("no window")?;
-            match data.as_str() {
-                Some("min") => { let _ = w.minimize(); }
-                Some("max") => { if w.is_maximized().unwrap_or(false) { let _ = w.unmaximize(); } else { let _ = w.maximize(); } }
-                Some("close") => { if core().store.setting_bool("closeToTray") { let _ = w.hide(); update_visibility(); } else { quit(); } }
-                _ => {}
-            }
-            Ok(json!(w.is_maximized().unwrap_or(false)))
-        }
         "profile:setGlobal" => {
             let mut c = core();
             let saved = data.get("saved").cloned().or_else(|| c.store.profile()["global"].get("saved").cloned()).unwrap_or(json!({}));
@@ -554,16 +545,14 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
         "profiles:move" => { let r = core().store.move_profile(&sv(&data, "name"), data["dir"].as_i64().unwrap_or(0)); push_state(); Ok(json!(r)) }
         "profiles:export" => {
             let n = data.as_str().unwrap_or("").to_string();
-            let mut dlg = rfd::FileDialog::new().set_title("Export profile").set_file_name(format!("{n}.sirgb.json")).add_filter("SiR RGB profile", &["json"]);
-            if let Some(w) = main_window() { dlg = dlg.set_parent(&w); }
+            let dlg = rfd::FileDialog::new().set_title("Export profile").set_file_name(format!("{n}.sirgb.json")).add_filter("SiR RGB profile", &["json"]);
             let Some(path) = dlg.save_file() else { return Ok(json!(false)) };
             let prof = core().store.profiles().get(&n).cloned().unwrap_or(Value::Null);
             std::fs::write(path, serde_json::to_string_pretty(&json!({ "app": "SiR RGB Commander", "name": n, "profile": prof })).unwrap()).map_err(|e| e.to_string())?;
             ok
         }
         "profiles:import" => {
-            let mut dlg = rfd::FileDialog::new().set_title("Import profile").add_filter("SiR RGB profile", &["json"]);
-            if let Some(w) = main_window() { dlg = dlg.set_parent(&w); }
+            let dlg = rfd::FileDialog::new().set_title("Import profile").add_filter("SiR RGB profile", &["json"]);
             let Some(path) = dlg.pick_file() else { return Ok(Value::Null) };
             let d: Value = serde_json::from_str(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             let stem = path.file_name().map(|s| s.to_string_lossy().split('.').next().unwrap_or("").to_string()).unwrap_or_default();
@@ -606,15 +595,14 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
         "apps:windows" => Ok(json!(apps::windows())),
         "apps:icon" => Ok(apps::icon(&sv(&data, "path"))),
         "apps:browse" => {
-            let mut dlg = rfd::FileDialog::new().set_title("Choose a game or app").add_filter("Programs", &["exe"]);
-            if let Some(w) = main_window() { dlg = dlg.set_parent(&w); }
+            let dlg = rfd::FileDialog::new().set_title("Choose a game or app").add_filter("Programs", &["exe"]);
             let Some(p) = dlg.pick_file() else { return Ok(Value::Null) };
             let path = p.display().to_string();
             Ok(json!({ "exe": automation::exe_key(&path), "path": path, "name": apps::friendly_name(&path) }))
         }
         "auto:status" => Ok(AUTO_STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or(json!({}))),
         "apps:running" => { let mut v: Vec<String> = automation::running_exes().into_iter().collect(); v.sort(); Ok(json!(v)) }
-        "hotkeys:suspend" => { if data.as_bool().unwrap_or(false) { let _ = app().global_shortcut().unregister_all(); } else { register_hotkeys(); } push_state(); ok }
+        "hotkeys:suspend" => { HOTKEYS_SUSPENDED.store(data.as_bool().unwrap_or(false), Ordering::SeqCst); register_hotkeys(); ok }
         "devices:rescan" => { connect(); ok }
         "hardware:scan" => { let s = core().engine.summary(); Ok(hardware::scan(&s)) }
         "conflicts" => Ok(json!(hardware::conflicts())),
@@ -623,8 +611,7 @@ fn ipc(channel: String, data: Value) -> Result<Value, String> {
         "audio:devices" => Ok(audio::list_devices()),
         "devices:export" => {
             let report = export_report()?;
-            let mut dlg = rfd::FileDialog::new().set_title("Export device list").set_file_name(format!("SiR-RGB-devices-{}.json", &hardware::chrono_now()[..10])).add_filter("JSON", &["json"]);
-            if let Some(w) = main_window() { dlg = dlg.set_parent(&w); }
+            let dlg = rfd::FileDialog::new().set_title("Export device list").set_file_name(format!("SiR-RGB-devices-{}.json", &hardware::chrono_now()[..10])).add_filter("JSON", &["json"]);
             let Some(path) = dlg.save_file() else { return Ok(json!(false)) };
             std::fs::write(&path, serde_json::to_string_pretty(&report).unwrap()).map_err(|e| e.to_string())?;
             Ok(json!(path.display().to_string()))
@@ -664,80 +651,55 @@ fn update_check_on_start() {
     });
 }
 
+/// Background work that starts once the window exists.
+/// Earlier versions drew the window with WebView2, which kept its browser cache next to config.json.
+/// The native window needs none of it, so those folders (and only those) are removed once.
+fn remove_webview_cache() {
+    let Some(dir) = std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("SiR RGB Commander")) else { return };
+    const DIRS: [&str; 16] = ["Cache", "Code Cache", "DawnGraphiteCache", "DawnWebGPUCache", "GPUCache", "GPUPersistentCache", "GrShaderCache", "ShaderCache",
+        "Local Storage", "Session Storage", "Network", "blob_storage", "Shared Dictionary", "Extension State", "EBWebView", "WebStorage"];
+    const FILES: [&str; 6] = ["Local State", "Preferences", "DIPS", "DIPS-wal", "declarative_performance_observer.db", "declarative_performance_observer.db-journal"];
+    if !dir.join("GPUCache").exists() && !dir.join("Local State").exists() { return; }
+    for d in DIRS { let _ = std::fs::remove_dir_all(dir.join(d)); }
+    for f in FILES { let _ = std::fs::remove_file(dir.join(f)); }
+    applog::log("removed the old WebView2 cache");
+}
+
+pub fn start_backend(ctx: eframe::egui::Context) {
+    let _ = UI_CTX.set(ctx);
+    std::thread::spawn(remove_webview_cache);
+    push_state();
+    register_hotkeys();
+    events::start(on_event);
+    automation_loop();
+    applog::log(&format!("started {}", env!("CARGO_PKG_VERSION")));
+    // Keep the sign-in entry pointing at this copy of the app (e.g. after moving from the 1.x build).
+    if core().store.setting_bool("launchAtLogin") { std::thread::spawn(apply_login_item); }
+    start_audio();
+    engine_loop();
+    connect();
+    update_check_on_start();
+}
+
 fn main() {
     applog::install_panic_hook();
-    let hidden = std::env::args().any(|a| a == "--hidden");
-    let quit_arg = std::env::args().any(|a| a == "--quit"); // installer: ask a running copy to quit
+    let args: Vec<String> = std::env::args().collect();
+    // The installer and uninstaller pass --quit to close a running copy.
+    if args.iter().any(|a| a == "--quit") { platform::signal_existing_quit(); return; }
+    let Some(instance) = platform::InstanceGuard::acquire() else { platform::signal_existing_show(); return; };
     let store = Store::open();
-    let start_hidden = hidden || store.setting_bool("startMinimized");
+    let start_hidden = args.iter().any(|a| a == "--hidden") || store.setting_bool("startMinimized");
     let _ = CORE.set(Arc::new(Mutex::new(Core { store, engine: Engine::new(), audio_state: json!({ "active": false }), hotkey_failures: vec![], update: None, tray_sig: String::new() })));
-
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, args, _cwd| { if args.iter().any(|a| a == "--quit") { std::thread::spawn(quit); } else { show_window(); } }))
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![ipc])
-        .setup(move |a| {
-            if quit_arg { std::process::exit(0); } // no copy was running
-            let _ = APP.set(a.handle().clone());
-            let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))?;
-            TrayIconBuilder::with_id("main").icon(icon).tooltip("SiR RGB Commander").show_menu_on_left_click(false)
-                .on_menu_event(|_a, e| { let id = e.id().as_ref().to_string(); std::thread::spawn(move || on_menu(&id)); })
-                .on_tray_icon_event(|_t, e| { if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { show_window(); } })
-                .build(a)?;
-            if let Some(w) = a.get_webview_window("main") {
-                let _ = w.set_shadow(true);
-                w.on_window_event(|e| match e {
-                    WindowEvent::CloseRequested { api, .. } => {
-                        if !QUITTING.load(Ordering::SeqCst) {
-                            api.prevent_close();
-                            if core().store.setting_bool("closeToTray") { if let Some(w) = main_window() { let _ = w.hide(); } update_visibility(); } else { std::thread::spawn(quit); }
-                        }
-                    }
-                    WindowEvent::Resized(_) => {
-                        if let Some(w) = main_window() {
-                            if w.is_minimized().unwrap_or(false) && core().store.setting_bool("minimizeToTray") { let _ = w.hide(); }
-                            emit("win:state", json!({ "maximized": w.is_maximized().unwrap_or(false) }));
-                        }
-                        update_visibility();
-                    }
-                    WindowEvent::Focused(_) => update_visibility(),
-                    _ => {}
-                });
-                if !start_hidden { let _ = w.show(); }
-            }
-            VISIBLE.store(!start_hidden, Ordering::SeqCst);
-            core().engine.preview = !start_hidden;
-            push_state();
-            register_hotkeys();
-            events::start(on_event);
-            automation_loop();
-            applog::log(&format!("started {}", env!("CARGO_PKG_VERSION")));
-            // Keep the sign-in entry pointing at this copy of the app (e.g. after moving from the 1.x build).
-            if core().store.setting_bool("launchAtLogin") { std::thread::spawn(apply_login_item); }
-            start_audio();
-            engine_loop();
-            connect();
-            update_check_on_start();
-            // Developer aid: SIRGB_SNAPSHOT=<dir> saves a screenshot of each view (README), then quits.
-            if let Ok(dir) = std::env::var("SIRGB_SNAPSHOT") {
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(6));
-                    if let Ok(r) = export_report() { let _ = std::fs::write(std::path::Path::new(&dir).join("export.json"), serde_json::to_string_pretty(&r).unwrap()); }
-                    let views = std::env::var("SIRGB_VIEWS").unwrap_or("lighting,devices,profiles,hardware,settings".into());
-                    for v in views.split(',') {
-                        let (v, scroll) = v.split_once('@').unwrap_or((v, "0"));
-                        if let Some(w) = main_window() {
-                            let _ = w.eval(&format!("(document.querySelector(/^[#.]/.test('{v}') ? '{v}' : '.nav[data-view=\"{v}\"]')).click(); setTimeout(() => [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).forEach(e => e.scrollTop = {scroll}), 300)"));
-                            std::thread::sleep(Duration::from_secs(if v == "hardware" { 12 } else { 3 }));
-                            if let Ok(h) = w.hwnd() { screen::capture_window(h.0 as isize, &std::path::Path::new(&dir).join(format!("view-{}{}.bmp", v.trim_start_matches('#'), if scroll == "0" { String::new() } else { format!("-{scroll}") }))); }
-                        }
-                    }
-                    quit();
-                });
-            }
-            Ok(())
-        })
-        .build(tauri::generate_context!())
-        .expect("error while building SiR RGB Commander")
-        .run(|_a, e| { if let tauri::RunEvent::ExitRequested { api, code, .. } = e { if code.is_none() && !QUITTING.load(Ordering::SeqCst) { api.prevent_exit(); } } });
+    VISIBLE.store(!start_hidden, Ordering::SeqCst);
+    core().engine.preview = !start_hidden;
+    // A second launch shows this window; the installer's --quit closes it.
+    std::thread::spawn(move || loop {
+        match instance.wait(1000) {
+            Some(platform::Signal::Show) => show_window(),
+            Some(platform::Signal::Quit) => { std::thread::spawn(quit); }
+            None => {}
+        }
+    });
+    if let Err(e) = ui::run(start_hidden) { applog::log(&format!("window failed: {e}")); }
+    if !QUITTING.load(Ordering::SeqCst) { quit(); }
 }

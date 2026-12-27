@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2-beta - 2026-12-27
+
+- **Native window, no WebView2.** The whole interface has been rebuilt in Rust with egui 0.38.1, drawn through Direct3D 11 (with OpenGL as a fallback). There is no browser engine behind the window any more, so the Edge WebView2 Runtime is no longer needed, there are no extra msedgewebview2 processes, and the window takes less memory. All the pages, settings, profiles, previews, the tray menu and the global hotkeys work as before.
+- Hidden in the tray, the app now uses close to no CPU for its window.
+- The browser cache that the old window kept in `%APPDATA%\SiR RGB Commander` (about 10 MB) is removed once. Your profiles and settings are not touched.
+- A second launch brings the open window to the front, and `--quit` closes a running copy.
+
 ## 1.0.1-beta - 2026-12-26
 
 - **More devices** (not yet tested on real hardware): Corsair iCUE LINK System Hub, Corsair Hydro Platinum / Pro XT / Elite RGB coolers, Lian Li Uni Hub SL / AL / SL V2 / AL V2 / SL Infinity, Strimer L Connect and Galahad II Trinity, Thermaltake Riing / Riing Quad / Riing Trio, NZXT Kraken X42-X72 and M22, AMD Wraith Prism, ASRock Polychrome USB, and Nollie ARGB controllers. Their makers' apps are added to the list of programs that can get in the way.

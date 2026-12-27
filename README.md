@@ -2,7 +2,7 @@
   <h1>SiR RGB Commander</h1>
   <p><strong>One app for all the RGB lighting in your PC, with its own built-in drivers.</strong></p>
   <p>
-    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.0-beta.1" src="https://img.shields.io/badge/version-1.0.0--beta.1-8b5cf6?style=for-the-badge"></a>
+    <a href="https://github.com/KaMiKaZeE1221/SiR-RGB-Commander/releases"><img alt="Version 1.0.2-beta" src="https://img.shields.io/badge/version-1.0.2--beta-8b5cf6?style=for-the-badge"></a>
     <a href="#requirements"><img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&amp;logo=windows"></a>
     <a href="./LICENSE.txt"><img alt="GNU GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-3DA639?style=for-the-badge"></a>
   </p>
@@ -17,7 +17,7 @@
 
 ![SiR RGB Commander lighting page with the Rainbow profile](./Screenshots/lighting.png)
 
-SiR RGB Commander is an open-source Windows app, written in Rust, that controls the motherboard, graphics card, mouse, keyboard, sound card and power supply lighting in a PC from one place. It talks to each device itself, through USB HID, AMD's display I2C and the Creative audio driver, so it needs no vendor software and no background services.
+SiR RGB Commander is an open-source Windows app, written in Rust, that controls the motherboard, graphics card, mouse, keyboard, sound card and power supply lighting in a PC from one place. It talks to each device itself, through USB HID, AMD's display I2C and the Creative audio driver, so it needs no vendor software and no background services. The window is native too (drawn with egui through Direct3D 11), so there is no browser engine or WebView2 running behind it.
 
 > **Beta.** This is an early public build. It has been tested on one PC (the devices marked *tested* below). Devices marked *untested* use drivers written from published protocol details and have not been tried on real hardware yet. Please report what works and what doesn't.
 
@@ -141,7 +141,6 @@ The file lists each device's vendor and product IDs, HID usage pages and interfa
 ## Requirements
 
 - 64-bit Windows 10 or 11.
-- Microsoft Edge WebView2 Runtime (already part of Windows 11 and up-to-date Windows 10).
 - For the AE-5: Creative's AE-5 driver. For MSI Radeon cards: the AMD Adrenalin driver.
 
 ## Install and update
@@ -169,7 +168,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 | Path | What it is |
 |---|---|
-| `rust/src/main.rs` | App start, window, tray, hotkeys, the UI bridge (`ipc`), login item and updates |
+| `rust/src/main.rs` | App start, the actions the window calls (`ipc`), tray menu, hotkeys, login item and updates |
+| `rust/src/ui/` | The native window (egui 0.38): one file per page, plus the theme and widgets in `theme.rs` |
+| `rust/src/platform.rs` | Single instance (a second launch shows the open window; `--quit` closes it) |
 | `rust/src/engine.rs` | Render loop: applies profiles, runs effects, sends frames to devices |
 | `rust/src/effects.rs` | The effect library |
 | `rust/src/device.rs` | The device model and a host thread for each driver |
@@ -181,7 +182,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 | `rust/src/automation.rs`, `events.rs` | Game profiles, schedule and gaming mode checks; lock, display, sleep and device-change notifications |
 | `rust/src/applog.rs` | Support log |
 | `rust/src/updater.rs` | GitHub release check, download and SHA-512 verification |
-| `rust/ui/` | The interface (HTML, CSS, JS) |
+| `rust/vendor/eframe/` | eframe 0.38.1 with a Direct3D 11 renderer added (see `VENDORED.md`) |
 | `installer/`, `scripts/` | NSIS installer and the build script that writes `latest.yml` |
 | `src/` | The earlier Electron build (1.0), kept for reference |
 

@@ -66,7 +66,7 @@ pub fn icon(path: &str) -> Value {
     v
 }
 
-fn extract(path: &str, size: u32) -> Option<(i32, i32, Vec<u8>)> {
+pub fn extract(path: &str, size: u32) -> Option<(i32, i32, Vec<u8>)> {
     unsafe {
         let mut large: HICON = std::ptr::null_mut();
         let w = wide(path);

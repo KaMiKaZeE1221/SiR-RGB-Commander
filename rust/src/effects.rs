@@ -1,4 +1,4 @@
-//! Effect library (the same effects, parameters and maths as the UI previews in ui/effects.js).
+//! Effect library: every effect, its parameters and maths (also used for the gallery and profile previews).
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
