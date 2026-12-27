@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.5-beta - 2026-12-27
+
+- **ASUS wireless keyboards are detected.** A ROG keyboard such as the Strix Scope II 96 Wireless, connected through the ROG Omni receiver or over Bluetooth, is now found and driven through Windows Dynamic Lighting. It shows as "Keyboard on ROG Omni Receiver". The keyboard needs the Omni receiver firmware update from ASUS, and Armoury Crate should be closed. If Windows Dynamic Lighting is switched on for the keyboard, turn it off for that device in Settings so the app can take it.
+
+## 1.0.4-beta - 2026-12-27
+
+- **Devices page spacing fixed.** The notes next to each zone's LED count ("hardware count", "max 240") stay on one line again; they were being squeezed to a letter or two per line, which made the cards very tall. Long Location lines now wrap inside the card instead of making it wider than the others, the LED count boxes are centred, and device cards get a little more room before another column is added. "1 LEDs" and "1 modes" now read "1 LED" and "1 mode".
+- **Fixed a crash when installing an update.** Pressing Download & install right after the app found a new version could close the app.
+- **The old browser cache is cleared.** Folders left in `%APPDATA%\SiR RGB Commander` by the earlier browser-based versions are now removed when the app starts. Profiles and settings are not touched.
+
 ## 1.0.3-beta - 2026-12-27
 
 - **Settings in categories.** Settings now has a list of categories on the left (Devices, Network lights, Performance, Startup & window, Hotkeys, Updates, About) and shows one at a time, instead of every card at once.

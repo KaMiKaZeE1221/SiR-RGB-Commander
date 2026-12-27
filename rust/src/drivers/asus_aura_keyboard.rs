@@ -11,7 +11,7 @@ const SCOPE_II_96: &[u8] = &[0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 16, 17, 18,
     48, 49, 50, 51, 52, 53, 56, 57, 58, 59, 60, 61, 64, 65, 66, 67, 68, 72, 73, 74, 75, 76, 80, 81, 82, 83, 84, 85, 88, 89, 90, 91, 92, 93,
     96, 97, 98, 99, 100, 101, 104, 105, 106, 107, 109, 112, 116, 117, 120, 121, 122, 123, 124, 125, 128, 129, 130, 131, 132, 133,
     137, 138, 139, 140, 141, 145, 146, 148];
-const MODELS: &[(u16, &str, &[u8])] = &[(0x1AAE, "ASUS ROG Strix Scope II 96 Wireless", SCOPE_II_96)];
+pub(crate) const MODELS: &[(u16, &str, &[u8])] = &[(0x1AAE, "ASUS ROG Strix Scope II 96 Wireless", SCOPE_II_96)];
 
 struct AuraKb { dev: HidDevice, info: Info, keys: &'static [u8], cols: Vec<u8>, last: Option<Vec<Rgb>> }
 

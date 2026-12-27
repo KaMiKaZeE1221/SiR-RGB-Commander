@@ -80,14 +80,21 @@ impl Device for Lamp {
 }
 
 /// Vendors whose devices this app already drives with their own protocol: leave their LampArray side alone.
-const NATIVE_VIDS: [u16; 9] = [0x1532, 0x046D, 0x0B05, 0x1B1C, 0x03F0, 0x0951, 0x1038, 0x31E3, 0x1E7D];
+const NATIVE_VIDS: [u16; 8] = [0x1532, 0x046D, 0x1B1C, 0x03F0, 0x0951, 0x1038, 0x31E3, 0x1E7D];
+
+/// Devices a built-in driver already runs. For ASUS that is only the USB models the Aura drivers know, so a
+/// keyboard on the ROG Omni receiver (0B05:1ACE) or over Bluetooth is driven through Dynamic Lighting instead.
+fn native(vid: u16, pid: u16) -> bool {
+    if vid == 0x0B05 { return super::asus_aura_usb::PIDS.contains(&pid) || super::asus_aura_keyboard::MODELS.iter().any(|m| m.0 == pid); }
+    NATIVE_VIDS.contains(&vid)
+}
 
 pub fn detect(ctx: &Ctx) -> Vec<Detected> {
     let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
     for d in ctx.hid.device_list() {
-        if d.usage_page() != 0x59 || d.usage() != 0x01 || NATIVE_VIDS.contains(&d.vendor_id()) || !seen.insert(path_of(d)) { continue; }
-        let name = d.product_string().unwrap_or("LampArray device").trim().to_string();
+        if d.usage_page() != 0x59 || d.usage() != 0x01 || native(d.vendor_id(), d.product_id()) || !seen.insert(path_of(d)) { continue; }
+        let mut name = d.product_string().unwrap_or("LampArray device").trim().to_string();
         let dev = match ctx.hid.open_path(d.path()) { Ok(x) => x, Err(e) => { out.push(Detected::Err(format!("{name}: {e} (turn off Windows Dynamic Lighting for it, or close the maker's app)"))); continue; } };
         let mut desc = vec![0u8; 4096];
         let Ok(n) = dev.get_report_descriptor(&mut desc) else { continue };
@@ -111,6 +118,8 @@ pub fn detect(ctx: &Ctx) -> Vec<Detected> {
         lamps.sort_by_key(|l| (l.1, l.2));
         let kind_name = match kind { 1 => "Keyboard", 2 => "Mouse", 3 => "Gamepad", 11 => "Headset", 12 => "Microphone", 13 => "Speaker", _ => "Accessory" };
         let vendor = d.manufacturer_string().unwrap_or("").trim().to_string();
+        // A wireless receiver names itself, not what is paired to it: say both.
+        if name.to_ascii_lowercase().contains("receiver") { name = format!("{kind_name} on {}", title_case(&name)); }
         let min_ms = u32le(&a, 19).clamp(16, 200) as u64;
         out.push(Detected::Ok(Box::new(Lamp { dev, ids, order: lamps.iter().map(|l| l.0).collect(), last: None, info: Info {
             name: name.clone(), vendor: if vendor.is_empty() { "Dynamic Lighting".into() } else { vendor }, kind: kind_name.into(),
@@ -120,4 +129,8 @@ pub fn detect(ctx: &Ctx) -> Vec<Detected> {
         } })));
     }
     out
+}
+
+fn title_case(s: &str) -> String {
+    s.split_whitespace().map(|w| if w.len() <= 3 && w.chars().all(|c| c.is_ascii_uppercase()) { w.to_string() } else { let l = w.to_lowercase(); let mut c = l.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default() }).collect::<Vec<_>>().join(" ")
 }
