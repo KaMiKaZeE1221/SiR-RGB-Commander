@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6-beta - 2026-12-30
+
+- **No video memory used while the window is away.** Closing or minimizing to the tray now closes the window completely instead of hiding it, so the app gives back all of its video memory (about 20 MB) for games. Opening it from the tray, a hotkey or a second launch makes a fresh window on the page you left. Lighting, hotkeys and the tray keep working the whole time.
+- **Minimizing to the taskbar frees it too.** The window closes behind a plain taskbar button that draws nothing; clicking that button brings the window back.
+- **Memory on the Hardware page.** G.Skill modules only report their base part number, so the page no longer says a kit has no LEDs when it can't tell; it says the kit may have RGB and that memory lighting can't be controlled yet.
+
 ## 1.0.5-beta - 2026-12-27
 
 - **ASUS wireless keyboards are detected.** A ROG keyboard such as the Strix Scope II 96 Wireless, connected through the ROG Omni receiver or over Bluetooth, is now found and driven through Windows Dynamic Lighting. It shows as "Keyboard on ROG Omni Receiver". The keyboard needs the Omni receiver firmware update from ASUS, and Armoury Crate should be closed. If Windows Dynamic Lighting is switched on for the keyboard, turn it off for that device in Settings so the app can take it.

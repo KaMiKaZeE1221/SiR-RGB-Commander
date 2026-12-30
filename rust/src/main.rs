@@ -35,7 +35,9 @@ pub struct Core {
 }
 
 static CORE: OnceLock<Arc<Mutex<Core>>> = OnceLock::new();
-pub static UI_CTX: OnceLock<eframe::egui::Context> = OnceLock::new();
+/// The open window's context; None while the app waits in the tray with no window.
+pub static UI_CTX: Mutex<Option<eframe::egui::Context>> = Mutex::new(None);
+pub fn ui_ctx() -> Option<eframe::egui::Context> { UI_CTX.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 /// Events for the window (state, status, toasts ...), drained by the UI every frame.
 pub static EVENTS: Mutex<Vec<(String, Value)>> = Mutex::new(Vec::new());
 /// Latest LED colours for the live preview (only kept while the window is visible).
@@ -62,7 +64,7 @@ static SCREEN_ON: AtomicBool = AtomicBool::new(false);
 static VISIBLE: AtomicBool = AtomicBool::new(true);
 
 pub fn core() -> MutexGuard<'static, Core> { CORE.get().unwrap().lock().unwrap_or_else(|e| e.into_inner()) }
-fn repaint() { if let Some(c) = UI_CTX.get() { c.request_repaint(); } }
+fn repaint() { if let Some(c) = ui_ctx() { c.request_repaint(); } ui::wake_desktop(); }
 fn emit(ch: &str, v: Value) {
     match ch {
         "frame" => *FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(v),
@@ -409,7 +411,8 @@ pub fn hotkey_action(action: &str, digit: usize) {
 }
 /// (action, accelerator, digit) for every shortcut that should be registered now.
 pub fn hotkey_bindings() -> Vec<(String, String, usize)> {
-    if preview_only() { return vec![]; }
+    // Preview only: SIRGB_PREVIEW_HOTKEY=<keys> registers one test hotkey (it raises brightness).
+    if preview_only() { return std::env::var("SIRGB_PREVIEW_HOTKEY").map(|k| vec![("brightUp".to_string(), k, 0)]).unwrap_or_default(); }
     let (on, k) = { let c = core(); (c.store.setting_bool("hotkeys"), c.store.keybinds()) };
     if !on || HOTKEYS_SUSPENDED.load(Ordering::SeqCst) { return vec![]; }
     let s = |key: &str| k.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -450,7 +453,7 @@ pub fn set_visible(v: bool) {
     if VISIBLE.swap(v, Ordering::SeqCst) != v { core().engine.preview = v; if !v { *FRAME.lock().unwrap_or_else(|e| e.into_inner()) = None; } }
 }
 /// Shows and focuses the window (tray "Open", a second launch).
-pub fn show_window() { emit("win:show", json!(true)); }
+pub fn show_window() { if !ui::open_window() { emit("win:show", json!(true)); repaint(); } }
 
 pub fn quit() {
     if QUITTING.swap(true, Ordering::SeqCst) { return; }
@@ -465,7 +468,7 @@ pub fn quit() {
     };
     std::thread::sleep(Duration::from_millis(150));
     close_hosts(hosts);
-    match UI_CTX.get() {
+    match ui_ctx() {
         Some(c) => { c.send_viewport_cmd(eframe::egui::ViewportCommand::Close); c.request_repaint(); std::thread::spawn(|| { std::thread::sleep(Duration::from_secs(3)); std::process::exit(0) }); }
         None => std::process::exit(0),
     }
@@ -682,8 +685,7 @@ fn remove_webview_cache() {
     applog::log(&if failed.is_empty() { "removed the old browser cache".to_string() } else { format!("removed the old browser cache, except {}", failed.join("; ")) });
 }
 
-pub fn start_backend(ctx: eframe::egui::Context) {
-    let _ = UI_CTX.set(ctx);
+pub fn start_backend() {
     if preview_only() { push_state(); engine_loop(); return; }
     push_state();
     register_hotkeys();

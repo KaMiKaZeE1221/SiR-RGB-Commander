@@ -57,14 +57,155 @@ pub fn run(start_hidden: bool) -> Result<(), String> {
             Ok(Box::new(App::new(cc, start_hidden)))
         })
     };
-    let r = renderer_choice();
-    let mut res = eframe::run_native("SiR RGB Commander", options(r), creator(made.clone()));
-    if res.is_err() && r != eframe::Renderer::Glow && !made.get() {
-        crate::applog::log(&format!("Direct3D 11 did not start ({:?}); using OpenGL", res.as_ref().err()));
-        res = eframe::run_native("SiR RGB Commander", options(eframe::Renderer::Glow), creator(made));
+    let mut r = renderer_choice();
+    // SIRGB_PREVIEW_TRAY=1 gives the preview copy a tray icon too, for checking the tray round trip.
+    let test_tray = crate::preview_only() && std::env::var_os("SIRGB_PREVIEW_TRAY").is_some();
+    if !crate::preview_only() || test_tray { std::thread::Builder::new().name("tray".into()).spawn(desktop).ok(); }
+    crate::start_backend();
+    // Starting hidden opens no window at all, once the tray icon is there to open it from.
+    if start_hidden && tray_ready() { AWAY.store(true, Ordering::SeqCst); }
+    loop {
+        if AWAY.load(Ordering::SeqCst) {
+            if !wait_in_tray() { return Ok(()); }
+        }
+        made.set(false);
+        let mut res = eframe::run_native("SiR RGB Commander", options(r), creator(made.clone()));
+        if res.is_err() && r != eframe::Renderer::Glow && !made.get() {
+            crate::applog::log(&format!("Direct3D 11 did not start ({:?}); using OpenGL", res.as_ref().err()));
+            r = eframe::Renderer::Glow;
+            res = eframe::run_native("SiR RGB Commander", options(r), creator(made.clone()));
+        }
+        *crate::UI_CTX.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        crate::set_visible(false);
+        if res.is_err() || !AWAY.load(Ordering::SeqCst) || crate::quitting() { return res.map_err(|e| e.to_string()); }
     }
-    res.map_err(|e| e.to_string())
 }
+
+// ------------------------------------------------------------------ tray
+// Closing or minimizing to the tray closes the window for real, as SiR Audio does: with no window there is
+// nothing to draw, and all of its video memory goes back to games. The tray icon and hotkeys live on a thread
+// of their own, so they keep working, and opening the window from the tray makes a new one.
+
+/// The window was closed to the tray.
+static AWAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Asks for the window to be opened again.
+static OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Minimized to the taskbar: the window is closed too, and a stand-in with no graphics keeps the taskbar button.
+static PARKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TRAY_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TRAY_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// The page to show when the window opens again.
+static LAST_PAGE: std::sync::Mutex<Option<Page>> = std::sync::Mutex::new(None);
+
+/// True when the window is in the tray and has been asked to open; false when there is a window to show.
+pub fn open_window() -> bool {
+    if !AWAY.load(Ordering::SeqCst) { return false; }
+    OPEN.store(true, Ordering::SeqCst);
+    true
+}
+
+/// Wakes the tray thread so it picks up a new menu or hotkeys at once.
+pub fn wake_desktop() {
+    let t = TRAY_THREAD.load(Ordering::SeqCst);
+    if t != 0 { unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(t, windows_sys::Win32::UI::WindowsAndMessaging::WM_NULL, 0, 0); } }
+}
+
+fn tray_ready() -> bool {
+    let end = Instant::now() + Duration::from_secs(5);
+    while !TRAY_UP.load(Ordering::SeqCst) { if Instant::now() > end { return false; } std::thread::sleep(Duration::from_millis(10)); }
+    true
+}
+
+/// Answers Windows' messages for this thread (other programs wait for that) until the window is wanted again.
+/// False when the app is quitting instead.
+fn wait_in_tray() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MsgWaitForMultipleObjects, PeekMessageW, TranslateMessage, MSG, PM_REMOVE, QS_ALLINPUT};
+    crate::set_visible(false);
+    let parked = PARKED.load(Ordering::SeqCst);
+    crate::applog::log(if parked { "window minimized (closed until it is opened again)" } else { "window closed to the tray" });
+    let mut stand_in = if parked { stand_in() } else { std::ptr::null_mut() };
+    // Preview only: SIRGB_PREVIEW_REOPEN=<seconds> opens the window again by itself.
+    let reopen = std::env::var("SIRGB_PREVIEW_REOPEN").ok().filter(|_| crate::preview_only()).and_then(|v| v.parse::<u64>().ok()).map(|n| Instant::now() + Duration::from_secs(n));
+    while !OPEN.swap(false, Ordering::SeqCst) {
+        if crate::quitting() { return false; }
+        if reopen.is_some_and(|t| Instant::now() >= t) { break; }
+        // Its taskbar button was closed with "Close to tray" on: carry on in the tray.
+        if !stand_in.is_null() && !PARKED.load(Ordering::SeqCst) { unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(stand_in); } stand_in = std::ptr::null_mut(); }
+        unsafe {
+            MsgWaitForMultipleObjects(0, std::ptr::null(), 0, 200, QS_ALLINPUT);
+            let mut msg: MSG = std::mem::zeroed();
+            while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 { TranslateMessage(&msg); DispatchMessageW(&msg); }
+        }
+    }
+    AWAY.store(false, Ordering::SeqCst);
+    if !stand_in.is_null() { STAND_IN.store(stand_in as isize, Ordering::SeqCst); }
+    PARKED.store(false, Ordering::SeqCst);
+    true
+}
+
+/// The stand-in, closed once the new window is up (so the taskbar button never goes away in between).
+static STAND_IN: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+fn drop_stand_in() {
+    let h = STAND_IN.swap(0, Ordering::SeqCst);
+    if h != 0 { unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(h as _); } }
+}
+
+/// A plain, minimized window with the app's name and icon. It draws nothing (so it needs no video memory);
+/// clicking its taskbar button opens the real window again.
+fn stand_in() -> windows_sys::Win32::Foundation::HWND {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    unsafe extern "system" fn proc(h: windows_sys::Win32::Foundation::HWND, msg: u32, w: usize, l: isize) -> isize {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        match msg {
+            WM_SYSCOMMAND if matches!(w & 0xFFF0, x if x == SC_RESTORE as usize || x == SC_MAXIMIZE as usize) => { OPEN.store(true, Ordering::SeqCst); 0 }
+            // Clicking a minimized window's button can also just activate it.
+            WM_ACTIVATE if (w & 0xFFFF) != 0 => { OPEN.store(true, Ordering::SeqCst); 0 }
+            WM_CLOSE => {
+                let to_tray = crate::core().store.setting_bool("closeToTray") && TRAY_UP.load(Ordering::SeqCst);
+                if to_tray { PARKED.store(false, Ordering::SeqCst); } else { std::thread::spawn(crate::quit); }
+                0
+            }
+            _ => DefWindowProcW(h, msg, w, l),
+        }
+    }
+    unsafe {
+        let inst = GetModuleHandleW(std::ptr::null());
+        let class: Vec<u16> = "SiRRGBCommanderStandIn".encode_utf16().chain(Some(0)).collect();
+        let title: Vec<u16> = "SiR RGB Commander".encode_utf16().chain(Some(0)).collect();
+        let icon = LoadIconW(inst, 1 as _);
+        let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class.as_ptr(), hIcon: icon, ..std::mem::zeroed() };
+        RegisterClassW(&wc);
+        let h = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 400, 300, std::ptr::null_mut(), std::ptr::null_mut(), inst, std::ptr::null());
+        if !h.is_null() { ShowWindow(h, SW_SHOWMINNOACTIVE); }
+        h
+    }
+}
+
+/// Tray icon, its menu and the global hotkeys, with a message loop of their own.
+fn desktop() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MsgWaitForMultipleObjects, PeekMessageW, TranslateMessage, MSG, PM_REMOVE, QS_ALLINPUT};
+    TRAY_THREAD.store(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, Ordering::SeqCst);
+    let mut d = Desk { tray: None, hotkeys: global_hotkey::GlobalHotKeyManager::new().ok(), registered: vec![] };
+    d.create_tray();
+    global_hotkey::GlobalHotKeyEvent::set_event_handler(Some(|e: global_hotkey::GlobalHotKeyEvent| {
+        if e.state != global_hotkey::HotKeyState::Pressed { return; }
+        let hit = HOTKEY_MAP.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, ..)| *id == e.id).map(|(_, a, d)| (a.clone(), *d));
+        if let Some((a, d)) = hit { if crate::preview_only() { crate::applog::log(&format!("hotkey: {a}")); } std::thread::spawn(move || crate::hotkey_action(&a, d)); }
+    }));
+    TRAY_UP.store(d.tray.is_some(), Ordering::SeqCst);
+    loop {
+        if let Some(w) = crate::TRAY_WANT.lock().unwrap_or_else(|e| e.into_inner()).take() { d.rebuild_tray_menu(w); }
+        if crate::HOTKEYS_DIRTY.swap(false, Ordering::SeqCst) { d.register_hotkeys(); }
+        unsafe {
+            MsgWaitForMultipleObjects(0, std::ptr::null(), 0, 1000, QS_ALLINPUT);
+            let mut msg: MSG = std::mem::zeroed();
+            while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 { TranslateMessage(&msg); DispatchMessageW(&msg); }
+        }
+    }
+}
+
+struct Desk { tray: Option<tray_icon::TrayIcon>, hotkeys: Option<global_hotkey::GlobalHotKeyManager>, registered: Vec<global_hotkey::hotkey::HotKey> }
 
 // ------------------------------------------------------------------ app state
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,13 +263,10 @@ pub struct App {
     jobs: Sender<(String, Value)>,
     res_tx: Sender<(Tag, Result<Value, String>)>,
     res_rx: Receiver<(Tag, Result<Value, String>)>,
-    tray: Option<tray_icon::TrayIcon>,
-    hotkeys: Option<global_hotkey::GlobalHotKeyManager>,
-    registered: Vec<global_hotkey::hotkey::HotKey>,
     hidden: bool,
     minimized: bool,
     maximized: bool,
-    started: Instant,
+
     t0: Instant,
     last_t: f32,
     accent_sig: String,
@@ -156,13 +294,13 @@ impl App {
         let (res_tx, res_rx) = channel();
         let (icon_tx, icon_rx) = channel();
         let st = crate::full_state(&crate::core());
-        let mut app = App {
-            st, page: Page::Lighting, defs: effects::effects(), target: "global".into(), cat: "All".into(), frame: Value::Null, audio_level: 0.0,
+        let app = App {
+            st, page: LAST_PAGE.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(Page::Lighting), defs: effects::effects(), target: "global".into(), cat: "All".into(), frame: Value::Null, audio_level: 0.0,
             previews: HashMap::new(), toasts: vec![], modal: None, hw: None, hw_busy: false, auto: json!({}), auto_at: None,
             audio_devices: None, audio_at: None, update: None, update_progress: None, pair_msg: String::new(), exporting: false,
             icons: HashMap::new(), icon_tx, icon_rx, edits: HashMap::new(), sel_color: HashMap::new(), capture: None,
-            jobs, res_tx, res_rx, tray: None, hotkeys: global_hotkey::GlobalHotKeyManager::new().ok(), registered: vec![],
-            hidden: start_hidden, minimized: false, maximized: false, started: Instant::now(), t0: Instant::now(), last_t: 0.0, accent_sig: String::new(),
+            jobs, res_tx, res_rx,
+            hidden: false, minimized: false, maximized: false, t0: Instant::now(), last_t: 0.0, accent_sig: String::new(),
             snap_scroll: None,
             snap: std::env::var("SIRGB_SNAPSHOT").ok().map(|d| {
                 let names = std::env::var("SIRGB_VIEWS").unwrap_or("lighting,devices,profiles,games,schedule,hardware,settings".into());
@@ -174,14 +312,12 @@ impl App {
                 Snap { dir: d.into(), views, idx: 0, at: Instant::now() + Duration::from_secs(4), shot: false }
             }),
         };
-        app.create_tray(&ctx);
-        global_hotkey::GlobalHotKeyEvent::set_event_handler(Some(|e: global_hotkey::GlobalHotKeyEvent| {
-            if e.state != global_hotkey::HotKeyState::Pressed { return; }
-            let hit = HOTKEY_MAP.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, ..)| *id == e.id).map(|(_, a, d)| (a.clone(), *d));
-            if let Some((a, d)) = hit { std::thread::spawn(move || crate::hotkey_action(&a, d)); }
-        }));
-        crate::set_visible(!start_hidden);
-        crate::start_backend(ctx.clone());
+        let _ = start_hidden;
+        // What happened while there was no window is already in the fresh state above.
+        crate::EVENTS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(c, _)| c == "toast" || c.starts_with("update:"));
+        *crate::UI_CTX.lock().unwrap_or_else(|e| e.into_inner()) = Some(ctx.clone());
+        crate::set_visible(true);
+        drop_stand_in();
         app.spawn("conflicts", Value::Null, Tag::Conflicts);
         app
     }
@@ -195,7 +331,7 @@ impl App {
         std::thread::spawn(move || {
             let r = crate::ipc(&ch, data);
             let _ = tx.send((tag, r));
-            if let Some(c) = crate::UI_CTX.get() { c.request_repaint(); }
+            if let Some(c) = crate::ui_ctx() { c.request_repaint(); }
         });
     }
     pub fn settings(&self) -> &Value { &self.st["settings"] }
@@ -222,7 +358,7 @@ impl App {
         std::thread::spawn(move || {
             let r = crate::apps::extract(&p, 64);
             let _ = tx.send((k, r));
-            if let Some(c) = crate::UI_CTX.get() { c.request_repaint(); }
+            if let Some(c) = crate::ui_ctx() { c.request_repaint(); }
         });
         None
     }
@@ -248,9 +384,11 @@ impl App {
         pv.cols.clone()
     }
 
-    // -------------------------------------------------------------- tray & hotkeys
-    fn create_tray(&mut self, ctx: &egui::Context) {
-        if crate::preview_only() { return; }
+}
+
+impl Desk {
+    fn create_tray(&mut self) {
+        if crate::preview_only() && std::env::var_os("SIRGB_PREVIEW_TRAY").is_none() { return; }
         use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         let small = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSMICON).max(16) as u32 };
         let mut b = TrayIconBuilder::new().with_tooltip("SiR RGB Commander").with_menu_on_left_click(false);
@@ -260,7 +398,6 @@ impl App {
             let id = e.id.0.clone();
             std::thread::spawn(move || crate::on_menu(&id));
         })));
-        let _ = ctx;
         TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
             match e {
                 TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } | TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => crate::show_window(),
@@ -311,6 +448,9 @@ impl App {
         *HOTKEY_MAP.lock().unwrap_or_else(|e| e.into_inner()) = map;
         std::thread::spawn(move || crate::set_hotkey_failures(failed));
     }
+}
+
+impl App {
 
     // -------------------------------------------------------------- events
     fn pump(&mut self, ctx: &egui::Context) {
@@ -341,8 +481,6 @@ impl App {
         }
         if let Some(f) = crate::FRAME.lock().unwrap_or_else(|e| e.into_inner()).take() { self.frame = f; }
         self.audio_level = *crate::AUDIO_LEVEL.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(w) = crate::TRAY_WANT.lock().unwrap_or_else(|e| e.into_inner()).take() { self.rebuild_tray_menu(w); }
-        if crate::HOTKEYS_DIRTY.swap(false, Ordering::SeqCst) { self.register_hotkeys(); }
         while let Ok((k, img)) = self.icon_rx.try_recv() {
             let tex = img.map(|(w, h, px)| ctx.load_texture(format!("ico:{k}"), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px), egui::TextureOptions::LINEAR));
             self.icons.insert(k, tex);
@@ -433,27 +571,33 @@ impl App {
         ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
     }
+    /// Closes the window to the tray (falls back to hiding it if there is no tray icon to bring it back).
     fn hide(&mut self, ctx: &egui::Context) {
         self.hidden = true;
-        ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        *LAST_PAGE.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.page);
+        if TRAY_UP.load(Ordering::SeqCst) { AWAY.store(true, Ordering::SeqCst); ctx.send_viewport_cmd(ViewportCommand::Close); }
+        else { ctx.send_viewport_cmd(ViewportCommand::Visible(false)); }
+    }
+    /// Minimizes to the taskbar by closing the window behind a stand-in that keeps its button.
+    fn park(&mut self, ctx: &egui::Context) {
+        self.hidden = true;
+        *LAST_PAGE.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.page);
+        PARKED.store(true, Ordering::SeqCst);
+        AWAY.store(true, Ordering::SeqCst);
+        ctx.send_viewport_cmd(ViewportCommand::Close);
     }
     fn window_state(&mut self, ctx: &egui::Context) {
         let (close, minimized, maximized) = ctx.input(|i| { let v = i.viewport(); (v.close_requested(), v.minimized.unwrap_or(false), v.maximized.unwrap_or(false)) });
         self.maximized = maximized;
-        if close && !crate::quitting() {
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            if self.sbool("closeToTray") { self.hide(ctx); } else { std::thread::spawn(crate::quit); }
+        if close && !crate::quitting() && !AWAY.load(Ordering::SeqCst) {
+            if self.sbool("closeToTray") && TRAY_UP.load(Ordering::SeqCst) { self.hide(ctx); }
+            else { ctx.send_viewport_cmd(ViewportCommand::CancelClose); if self.sbool("closeToTray") { self.hide(ctx); } else { std::thread::spawn(crate::quit); } }
         }
-        if minimized && !self.minimized && !self.hidden && self.sbool("minimizeToTray") {
-            self.hide(ctx);
-            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+        if minimized && !self.minimized && !self.hidden {
+            if self.sbool("minimizeToTray") { self.hide(ctx); ctx.send_viewport_cmd(ViewportCommand::Minimized(false)); }
+            else if !crate::preview_only() || std::env::var_os("SIRGB_PREVIEW_TRAY").is_some() { self.park(ctx); }
         }
         self.minimized = minimized;
-        // Start hidden: eframe shows the window after the first frame, so keep it hidden for a moment.
-        if self.hidden && self.started.elapsed() < Duration::from_secs(2) {
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-            ctx.request_repaint_after(Duration::from_millis(100));
-        }
         crate::set_visible(!self.hidden && !self.minimized);
     }
 
